@@ -14,8 +14,10 @@ export HDF5File
 include("atmosphere.jl")
 export SavedPhases, SingleLayer, kolmogorov_covmat
 # Low-level phase-generation API
-export HardingInterpolator, KarhunenLoeveSampler, PhaseBuffers, SavedPhaseReader,
-    harding_interpolate!, harding_upsample!, samplephases!, scale_phases!
+export HardingInterpolator, KarhunenLoeveSampler, PhaseBuffers,
+    harding_interpolate, harding_interpolate!,
+    harding_upsample, harding_upsample!,
+    samplephases, samplephases!, scale_phases!
 
 include("imaging.jl")
 export CircularAperture, DoubleSystem, Exposure, FilterSpec, ImagingSpec, PointSource,

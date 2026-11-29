@@ -8,6 +8,22 @@ function padded_plate_size(atm_spec::AtmosphereSpec, img_spec::ImagingSpec)
     return plate_size(img_spec) .+ ceil.(Int, abs.(NoUnits.(max_offset)))
 end
 
+function _phase_sampler(spec::SavedPhases{T}, plate_size::NTuple{2,Int}, grid_step::Maybe{Number}, batch::Int, _deviceadapter) where T
+    spec.grid_step !== nothing && grid_step !== nothing && spec.grid_step != grid_step && throw(ArgumentError(
+        "Saved phase dataset has grid step $(spec.grid_step), but $grid_step was requested."
+    ))
+    saved_size = size(spec.dataset)::NTuple{3,Int}
+    saved_plate_size = saved_size[1:2]
+    all(saved_plate_size .>= plate_size) || throw(ArgumentError(
+        "Saved phase dataset has plate size $saved_plate_size, but at least $plate_size was requested."
+    ))
+    crop_indices = (1:plate_size[1], 1:plate_size[2])
+    return SavedPhaseReader(spec, crop_indices, batch)
+end
+function _phase_sampler(spec::SingleLayer, plate_size::NTuple{2,Int}, grid_step::Number, batch::Int, deviceadapter)
+    return PhaseBuffers(spec, plate_size; grid_step, batch, deviceadapter)
+end
+
 """
     SimulationBuffers
 
