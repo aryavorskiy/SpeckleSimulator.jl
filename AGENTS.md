@@ -34,7 +34,7 @@ src/
                   #   SavedPhaseReader, PhaseBuffers; specs SingleLayer / SavedPhases
   imaging.jl      # Optical pipeline: FilterSpec, ReadoutSpec, Exposure, true-sky models, ImagingSpec,
                   #   CircularAperture, BilinearInterpolator, ImagingPlan, OpticalBuffers,
-                  #   forward_pass! / backward_pass!, phases_to_pupil!, pupil_to_psf!, compute_psf!,
+                  #   forward_pass! / backward_pass!, write_wavefront!, wavefront_to_psf!, compute_psf!,
                   #   apply_truesky!, readout!
   simulation.jl   # SimulationBuffers, simulation_run!!, simulation_run, public API:
                   #   simulate_phases, simulate_images
@@ -55,7 +55,7 @@ from `atmosphere.jl`; `simulation.jl` uses both.
 ### Phase generation pipeline
 
 `SingleLayer` → `PhaseBuffers(spec, plate_size[, d]; grid_step, batch, deviceadapter)` →
-`out = allocate_phases(pb)` → `samplephases!(out, pb)` fills `out` with a `(nx, ny, batch)` block of phases.
+`out = allocate_phases(pb)` → `samplephases!(out, pb)` fills `out` with a `(nx, ny[, batch])` block of phases.
 
 `PhaseBuffers` does **not** own an output array; the caller allocates it. It groups a
 `KarhunenLoeveSampler`, an optional `HardingInterpolator` with its low-resolution intermediate array,

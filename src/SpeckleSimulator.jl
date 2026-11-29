@@ -24,7 +24,7 @@ export CircularAperture, DoubleSystem, Exposure, FilterSpec, ImagingSpec, PointS
     ReadoutSpec, TrueSkyImage
 # Low-level imaging API
 export BilinearInterpolator, ImagingPlan, OpticalBuffers, apply_truesky!, compute_images,
-    compute_images!, compute_psf!, phases_to_pupil!, pupil_to_psf!, readout!
+    compute_images!, compute_psf!, write_wavefront!, wavefront_to_psf!, readout!
 include("simulation.jl")
 export simulate_images, simulate_phases
 

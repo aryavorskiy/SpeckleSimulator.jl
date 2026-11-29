@@ -409,7 +409,7 @@ FilterChannel(aperture::AbstractArray, lambda_rel, inten, imgsize = size(apertur
     OpticalBuffers(spec::ImagingSpec[; batch, nthreads])
     OpticalBuffers(img_array[, size][; batch, nthreads])
 
-Scratch for the optical pipeline: two complex `(img_size..., batch)` buffers and the FFT plans over
+Scratch for the optical pipeline: two complex `(img_size...[, batch])` buffers and the FFT plans over
 them. Nothing else -- the per-wavelength constants live in [`ImagingPlan`](@ref) and the PSF
 accumulator and readout image are supplied by the caller, see [`compute_psf!`](@ref).
 
@@ -420,7 +420,7 @@ that take an `OpticalBuffers` process the chunks in parallel; with a single chun
 - `plan`, `spec`: the buffers have size `spec.img_size` and are allocated like `spec.aperture`.
 - `img_array`: an array whose storage type and element type the buffers follow; `size` is the
   `(nx, ny)` size of the buffers (defaults to the first two dimensions of `img_array`).
-- `pupil_buffer`: a preallocated complex `(nx, ny, batch)` array to use as the pupil buffer.
+- `pupil_buffer`: a preallocated complex `(nx, ny[, batch])` array to use as the pupil buffer.
 
 # Keyword Arguments
 - `batch`: number of frames processed per call (default `1`). Not accepted by the `pupil_buffer`
@@ -481,37 +481,66 @@ backward_pass!(buf::OpticalBuffers, center::Bool=true) =  maybethreads(buf) do b
 end
 
 """
-    phases_to_pupil!(pupil, phases, aperture[, offset, phs_factor])
-    phases_to_pupil!(bufs::OpticalBuffers, phases, aperture[, offset, phs_factor])
+    write_wavefront!(pupil, phases[, offsets;][ aperture, phs_factor])
+    write_wavefront!(bufs::OpticalBuffers, phases[, offsets; aperture, phs_factor])
 
-Write the complex pupil field `aperture * cis(phase * phs_factor)` into `pupil`, zero-padded to
-the image grid and sampled at the wind `offset`.
+Write the complex pupil field `aperture * exp(im * phase * phs_factor)` into `pupil`, zero-padded to
+the image grid and sampled at the wind `offsets`.
 
-`offset` is the `(ox, oy)` shift in pixels (default `(0, 0)`); `phs_factor` multiplies the phases
-(default `true`, i.e. no scaling). The `OpticalBuffers` method writes into `bufs.pupil_buffer`,
-processing chunks of the batch in parallel.
+# Arguments
+- `pupil`: complex output array of size `(nx, ny[, batch])`, the pupil plane padded to the image grid.
+  Overwritten with the pupil field.
+- `phases`: real array of phase screens in radians, of size `(px, py[, batch])`. The batch size must
+  match `pupil`. The screens must be large enough to cover the aperture shifted by `offsets`.
+- `offsets`: wind shift in pixels. Either a single `(ox, oy)` tuple, applied to the whole batch, or
+  a vector of such tuples, one per frame of the batch (default `(0, 0)`).
+
+# Keyword Arguments
+- `aperture`: aperture mask multiplying the pupil field. If not provided, the whole `phases` grid is used.
+- `phs_factor`: factor multiplying the phases (default `true`, i.e. no scaling).
+
+The `OpticalBuffers` method writes into `bufs.pupil_buffer`, processing chunks of the batch in parallel.
 """
-function phases_to_pupil!(pupil::AbstractArray, phases, aperture, offset::Tuple=(0, 0), phs_factor=true)
-    M, N = size(aperture)
-    Cx, Cy = size(pupil) .÷ 2
-    fill!(pupil, 0)
-    ap_slice = @view pupil[Cx - M ÷ 2 + 1:Cx - M ÷ 2 + M, Cy - N ÷ 2 + 1:Cy - N ÷ 2 + N, :]
-    bilinear_interpolate!(ap_slice, phases, BilinearShift(aperture, offset), aperture, true,
-        cis, Base.Fix2(*, phs_factor))
+function write_wavefront!(pupil::AbstractArray, phases::AbstractArray, offset::Tuple=(0, 0);
+        aperture::Maybe{AbstractMatrix}=nothing, phs_factor=true)
+    if aperture === nothing
+        bilinear_interpolate!(pupil, phases, BilinearShift(phases, offset), true, true,
+            cis, Base.Fix2(*, phs_factor))
+    else
+        M, N = size(aperture)
+        Cx, Cy = size(pupil) .÷ 2
+        fill!(pupil, 0)
+        ap_slice = @view pupil[Cx - M ÷ 2 + 1:Cx - M ÷ 2 + M, Cy - N ÷ 2 + 1:Cy - N ÷ 2 + N, :]
+        bilinear_interpolate!(ap_slice, phases, BilinearShift(phases, offset), aperture, true,
+            cis, Base.Fix2(*, phs_factor))
+    end
     return pupil
 end
-phases_to_pupil!(buf::OpticalBuffers, phases, args...) = maybethreads(buf) do bufview, zs
-    @views phases_to_pupil!(bufview.pupil_buffer, phases[:, :, zs], args...)
+function write_wavefront!(pupil::AbstractArray, phases::AbstractArray, offsets::Vector{<:Tuple};
+        aperture::Maybe{AbstractMatrix}=nothing, phs_factor=true)
+    size(pupil, 3) == length(offsets) ||
+        throw(DimensionMismatch("Number of offsets does not match batch length"))
+    for (i, offset) in enumerate(offsets)
+        if ndims(phases) == 2
+            @views write_wavefront!(pupil[:, :, i], phases, offset; aperture, phs_factor)
+        else
+            @views write_wavefront!(pupil[:, :, i], phases[:, :, i], offset; aperture, phs_factor)
+        end
+    end
+    return pupil
+end
+write_wavefront!(buf::OpticalBuffers, phases, args...; kw...) = maybethreads(buf) do bufview, zs
+    @views write_wavefront!(bufview.pupil_buffer, phases[:, :, zs], args...; kw...)
 end
 
 """
-    pupil_to_psf!(psf, bufs::OpticalBuffers, ch::FilterChannel[, α, β])
+    wavefront_to_psf!(psf, bufs::OpticalBuffers, ch::FilterChannel[, α, β])
 
 Propagate the pupil field currently in `bufs` to the focal plane and write its intensity into `psf`,
 rescaled to `ch`'s plate scale: `psf = α * ch.weight * intensity + β * psf`. With the default
 `β = false` this overwrites `psf`; pass `β = true` to accumulate.
 """
-pupil_to_psf!(psf, buf::OpticalBuffers, ch::FilterChannel, α=true, β=false) = maybethreads(buf) do bufview, zs
+wavefront_to_psf!(psf, buf::OpticalBuffers, ch::FilterChannel, α=true, β=false) = maybethreads(buf) do bufview, zs
     forward_pass!(bufview)
     @views bilinear_interpolate!(psf[:, :, zs], bufview.focal_buffer, ch.interpolator, α * ch.weight, β, identity, abs2)
 end
@@ -521,14 +550,14 @@ end
 
 Accumulate the point-spread function over every exposure offset and wavelength:
 `psf = α * PSF(phases) + β * psf`. Each contribution is already divided by `plan.psf_norm`, so the
-result can be passed to `apply_truesky!` and `readout!` as is. `phases` is an `(nx, ny, batch)` array
+result can be passed to `apply_truesky!` and `readout!` as is. `phases` is an `(nx, ny[, batch])` array
 with the batch length of `bufs`; the batch is processed in parallel chunks, see [`OpticalBuffers`](@ref).
 """
 compute_psf!(psf, bufs::OpticalBuffers, plan::ImagingPlan, phases, α=true, β=false) = maybethreads(bufs) do bufview, zs
     firstiter = true
     @views for offset in plan.offsets, ch in plan.channels
-        phases_to_pupil!(bufview, phases[:, :, zs], plan.spec.aperture, offset, ch.phs_factor)
-        pupil_to_psf!(psf[:, :, zs], bufview, ch, α / plan.psf_norm, firstiter ? β : one(β))
+        write_wavefront!(bufview, phases[:, :, zs], offset; plan.spec.aperture, ch.phs_factor)
+        wavefront_to_psf!(psf[:, :, zs], bufview, ch, α / plan.psf_norm, firstiter ? β : one(β))
         firstiter = false
     end
     return psf

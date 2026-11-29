@@ -166,8 +166,8 @@ SingleLayer(::Type{T}, r0::Number; kw...) where T = SingleLayer(convert_numtype(
 """
     harding_upsample!(to, from[, r₀_px=1; rescale=true])
 
-One pass of Harding interpolation: the `(n, m, batch)` phase screen `from` is upsampled onto the
-`(2n-1, 2m-1, batch)` grid `to`.
+One pass of Harding interpolation: the `(n, m[, batch])` phase screen `from` is upsampled onto the
+`(2n-1, 2m-1[, batch])` grid `to`.
 
 `r₀_px` is the Fried parameter of `from` **in pixels** (default `1`). With `rescale=true` (the default)
 the output is scaled by ``2^{5/6}`` so that `to` has the *same* `r₀_px` in pixels as `from` — which is
@@ -251,7 +251,7 @@ end
 """
     harding_upsample(phases[, r₀_px=1; rescale=true])
 
-One pass of Harding interpolation: the `(n, m)` phase screen is upsampled to size `(2n-11, 2m-11, batch)`.
+One pass of Harding interpolation: the `(n, m)` phase screen is upsampled to size `(2n-11, 2m-11[, batch])`.
 
 See [`harding_upsample!`](@ref).
 """
@@ -366,9 +366,9 @@ Upsample low-resolution phase screens into higher ones, running Harding interpol
 high-resolution phase screen will have the same Fried parameter ``r_0`` _in pixel units_.
 
 # Arguments
-- `to`: a `(nx_high, ny_high, batch)` array to hold the upscaled phasescreens.
+- `to`: a `(nx_high, ny_high[, batch])` array to hold the upscaled phasescreens.
 - `hi`: a [`HardingInterpolator`](@ref) holding scratch buffers and ladder parameters.
-- `from`: a `(nx_low, ny_low, batch)` array of low-resolution phase screens.
+- `from`: a `(nx_low, ny_low[, batch])` array of low-resolution phase screens.
 - `r₀_px`: Fried parameter of the low-resolution screens in pixels (default `1`). The
   high-resolution output will have the same `r₀_px` in pixels.
 - `α` and `β`: optional scaling factors for the output. If provided, the result is computed as
@@ -550,7 +550,7 @@ allocate_phases(pb::PhaseBuffers) =
 Draw a batch of phase screens from the given phase screen sampler and write it to `out`.
 
 # Arguments
-- `out`: an `(nx, ny, batch)` array to hold the output phase screens. Its size must match
+- `out`: an `(nx, ny[, batch])` array to hold the output phase screens. Its size must match
   the sampler's `plate_size` and its third dimension must match its batch length.
 - `sampler`: the `AtmosphereSampler` instance.
 - `α` and `β`: optional scaling factors for the output. If provided, the result is computed as
