@@ -112,8 +112,7 @@ function KarhunenLoeveSampler(sz::NTuple{2,Int}, covmat::AbstractMatrix; batch::
 end
 plate_size(sampler::KarhunenLoeveSampler) = sampler.shape
 batch_length(sampler::KarhunenLoeveSampler) = size(sampler.noise_buffer, 2)
-allocate_phases(sampler::KarhunenLoeveSampler) =
-    similar(sampler.noise_buffer, (plate_size(sampler)..., batch_length(sampler)))
+storage_array(sampler::KarhunenLoeveSampler) = sampler.noise_buffer
 
 function samplephases!(out::AbstractArray, sampler::KarhunenLoeveSampler, α=true, β=false)
     size(out)[1:2] != sampler.shape &&
@@ -166,8 +165,8 @@ SingleLayer(::Type{T}, r0::Number; kw...) where T = SingleLayer(convert_numtype(
 """
     harding_upsample!(to, from[, r₀_px=1; rescale=true])
 
-One pass of Harding interpolation: the `(n, m[, batch])` phase screen `from` is upsampled onto the
-`(2n-1, 2m-1[, batch])` grid `to`.
+One pass of Harding interpolation: the `(n, m, batch)` phase screen `from` is upsampled onto the
+`(2n-1, 2m-1, batch)` grid `to`.
 
 `r₀_px` is the Fried parameter of `from` **in pixels** (default `1`). With `rescale=true` (the default)
 the output is scaled by ``2^{5/6}`` so that `to` has the *same* `r₀_px` in pixels as `from` — which is
@@ -251,13 +250,13 @@ end
 """
     harding_upsample(phases[, r₀_px=1; rescale=true])
 
-One pass of Harding interpolation: the `(n, m)` phase screen is upsampled to size `(2n-11, 2m-11[, batch])`.
+One pass of Harding interpolation: the `(n, m)` phase screen is upsampled to size `(2n-11, 2m-11, batch)`.
 
 See [`harding_upsample!`](@ref).
 """
 function harding_upsample(phases, r₀_px::Number=1; rescale::Bool=true)
     to_sz = 2 .* size(phases)[1:2] .- 1
-    to = ndims(phases) == 2 ? similar(phases, to_sz) : similar(phases, (to_sz, size(phases, 3)))
+    to = adjust_plate_size(phases, to_sz)
     harding_upsample!(to, phases, r₀_px; rescale)
     return ndims(to) == 2 ? to[6:end-5, 6:end-5] : to[6:end-5, 6:end-5, :]
 end
@@ -366,9 +365,9 @@ Upsample low-resolution phase screens into higher ones, running Harding interpol
 high-resolution phase screen will have the same Fried parameter ``r_0`` _in pixel units_.
 
 # Arguments
-- `to`: a `(nx_high, ny_high[, batch])` array to hold the upscaled phasescreens.
+- `to`: a `(nx_high, ny_high, batch)` array to hold the upscaled phasescreens.
 - `hi`: a [`HardingInterpolator`](@ref) holding scratch buffers and ladder parameters.
-- `from`: a `(nx_low, ny_low[, batch])` array of low-resolution phase screens.
+- `from`: a `(nx_low, ny_low, batch)` array of low-resolution phase screens.
 - `r₀_px`: Fried parameter of the low-resolution screens in pixels (default `1`). The
   high-resolution output will have the same `r₀_px` in pixels.
 - `α` and `β`: optional scaling factors for the output. If provided, the result is computed as
@@ -399,8 +398,8 @@ phase screen will have the same Fried parameter ``r_0`` _in pixel units_.
 
 See [`harding_interpolate!`](@ref).
 """
-function harding_interpolate(out_sz::Tuple{2,Int}, phases::AbstractArray, r0_px=1)
-    out = ndims(phases) == 2 ? similar(phases, out_sz) : similar(phases, (out_sz..., size(phases, 3)))
+function harding_interpolate(out_sz::NTuple{2,Int}, phases::AbstractArray, r0_px=1)
+    out = adjust_plate_size(phases, out_sz)
     harding_interpolate!(out, phases, r0_px)
 end
 
@@ -462,8 +461,7 @@ SavedPhaseReader(spec::SavedPhases, crop_indices, batch::Int) =
     SavedPhaseReader(BufferedDataset(spec.dataset, batch), crop_indices, batch)
 plate_size(reader::SavedPhaseReader) = length.(reader.crop_indices)
 batch_length(reader::SavedPhaseReader) = reader.batch
-allocate_phases(reader::SavedPhaseReader) =
-    similar(reader.bd.dataset, (plate_size(reader)..., batch_length(reader)))
+storage_array(reader::SavedPhaseReader) = reader.bd.dataset
 
 function samplephases!(out::AbstractArray, reader::SavedPhaseReader, α=true, β=false)
     iszero(β) || error("β≠0 unsupported")
@@ -475,10 +473,10 @@ function samplephases!(out::AbstractArray, reader::SavedPhaseReader, α=true, β
 end
 
 """
-    PhaseBuffers(atm_spec::SingleLayer, plate_size[, d][; grid_step, batch, deviceadapter])
+    InterpolatedPhases(atm_spec::SingleLayer, plate_size[, d][; grid_step, batch, deviceadapter])
 
 Everything needed to draw batches of phase screens. Owns no output array — allocate one with
-`allocate_phases` and pass it to [`samplephases!`](@ref).
+`allocate_output` and pass it to [`samplephases!`](@ref).
 
 Groups a sampler ([`KarhunenLoeveSampler`](@ref)), a scratch buffer for low-resolution phase screens,
 a [`HardingInterpolator`](@ref) for upsampling, and the additional scale factor encoding the ``r_0``.
@@ -495,7 +493,7 @@ Saved phase screens are replayed by a [`SavedPhaseReader`](@ref) instead.
 - `batch`: screens per [`samplephases!`](@ref) call (default `1`).
 - `deviceadapter`: storage adapter for the buffers (default `identity`, i. e. no transform).
 """
-struct PhaseBuffers{ST<:AtmosphereSampler,
+struct InterpolatedPhases{ST<:AtmosphereSampler,
         IT <: HardingInterpolator,
         LT <: Maybe{AbstractArray},
         FT <:Number} <: AtmosphereSampler
@@ -504,7 +502,7 @@ struct PhaseBuffers{ST<:AtmosphereSampler,
     low_array::LT
     phase_scale::FT
 end
-function PhaseBuffers(spec::SingleLayer, plate_size::NTuple{2,Int}, d::Maybe{Number}=nothing;
+function InterpolatedPhases(spec::SingleLayer, plate_size::NTuple{2,Int}, d::Maybe{Number}=nothing;
         grid_step::Maybe{Number}=nothing, batch::Int=1, deviceadapter=identity)
     grid_step_final = _resolve_grid_step(d, grid_step, plate_size)
     T = numtype(spec.r₀)
@@ -513,24 +511,24 @@ function PhaseBuffers(spec::SingleLayer, plate_size::NTuple{2,Int}, d::Maybe{Num
     covar_host = kolmogorov_covmat(T, low_size)
     kl = KarhunenLoeveSampler(low_size, covar_host; batch, deviceadapter)
     r₀_px = convert(T, NoUnits(spec.r₀ / grid_step_final))
-    nstages(interpolator) == 0 && return PhaseBuffers(kl, interpolator, nothing, r₀_px^(-5//6))
-    low_array = adapt_storage(deviceadapter, zeros(T, low_size..., batch))
-    return PhaseBuffers(kl, interpolator, low_array, r₀_px^(-5//6))
+    nstages(interpolator) == 0 && return InterpolatedPhases(kl, interpolator, nothing, r₀_px^(-5//6))
+    low_array = allocate_output(kl)
+    return InterpolatedPhases(kl, interpolator, low_array, r₀_px^(-5//6))
 end
 
-plate_size(pb::PhaseBuffers) = if isnothing(pb.interpolator)
+plate_size(pb::InterpolatedPhases) = if isnothing(pb.interpolator)
     plate_size(pb.sampler)
 else
     plate_size(pb.interpolator)
 end
-batch_length(pb::PhaseBuffers) = batch_length(pb.sampler)
+batch_length(pb::InterpolatedPhases) = batch_length(pb.sampler)
 
 """
-    samplephases!(out, pb::PhaseBuffers[, α, β])
+    samplephases!(out, pb::InterpolatedPhases[, α, β])
 
 Draw the next batch of phase screens into `out`.
 """
-function samplephases!(out::AbstractArray, pb::PhaseBuffers, α=true, β=false)
+function samplephases!(out::AbstractArray, pb::InterpolatedPhases, α=true, β=false)
     if pb.low_array === nothing || nstages(pb.interpolator) == 0
         samplephases!(out, pb.sampler, pb.phase_scale * α, β)
     else
@@ -539,10 +537,7 @@ function samplephases!(out::AbstractArray, pb::PhaseBuffers, α=true, β=false)
     end
 end
 
-allocate_phases(pb::PhaseBuffers) =
-    isnothing(pb.interpolator) || nstages(pb.interpolator) == 0 ?
-        similar(allocate_phases(pb.sampler), (plate_size(pb)..., batch_length(pb))) :
-        similar(pb.interpolator.work_bufs[1][1], (plate_size(pb)..., batch_length(pb)))
+storage_array(pb::InterpolatedPhases) = storage_array(pb.sampler)
 
 @doc """
     samplephases!(out, sampler::AtmosphereSampler[, α, β])
@@ -550,7 +545,7 @@ allocate_phases(pb::PhaseBuffers) =
 Draw a batch of phase screens from the given phase screen sampler and write it to `out`.
 
 # Arguments
-- `out`: an `(nx, ny[, batch])` array to hold the output phase screens. Its size must match
+- `out`: an `(nx, ny, batch)` array to hold the output phase screens. Its size must match
   the sampler's `plate_size` and its third dimension must match its batch length.
 - `sampler`: the `AtmosphereSampler` instance.
 - `α` and `β`: optional scaling factors for the output. If provided, the result is computed as
@@ -564,4 +559,4 @@ Draw a batch of phase screens from the given phase screen sampler.
 
 See [`samplephases!`](@ref).
 """
-samplephases(phs_sampler::AtmosphereSampler) = samplephases!(allocate_phases(phs_sampler), phs_sampler)
+samplephases(phs_sampler::AtmosphereSampler) = samplephases!(allocate_output(phs_sampler), phs_sampler)

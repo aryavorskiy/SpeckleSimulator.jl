@@ -21,13 +21,13 @@ function _phase_sampler(spec::SavedPhases{T}, plate_size::NTuple{2,Int}, grid_st
     return SavedPhaseReader(spec, crop_indices, batch)
 end
 function _phase_sampler(spec::SingleLayer, plate_size::NTuple{2,Int}, grid_step::Number, batch::Int, deviceadapter)
-    return PhaseBuffers(spec, plate_size; grid_step, batch, deviceadapter)
+    return InterpolatedPhases(spec, plate_size; grid_step, batch, deviceadapter)
 end
 
 """
     SimulationBuffers
 
-Everything one simulation run needs, in one place: the phase sampler ([`PhaseBuffers`](@ref) or
+Everything one simulation run needs, in one place: the phase sampler ([`InterpolatedPhases`](@ref) or
 [`SavedPhaseReader`](@ref)) with its output block
 `phases` and, when imaging is enabled, the [`OpticalBuffers`](@ref), the [`ImagingPlan`](@ref), the PSF
 block `psf` and the output image block `images`.
@@ -36,7 +36,7 @@ Internal to the simulation loop -- the pieces are separately usable on their own
 threading them through `simulation_run`. `optical_buffers`, `img_plan`, `psf` and `images` are
 `nothing` for a phases-only run.
 
-Constructors: `SimulationBuffers(pb)` (a `PhaseBuffers` or `SavedPhaseReader`) for a phases-only run, and
+Constructors: `SimulationBuffers(pb)` (a `InterpolatedPhases` or `SavedPhaseReader`) for a phases-only run, and
 `SimulationBuffers(T, atm_spec, img_spec; batch, deviceadapter)` for imaging with output element
 type `T`. In the latter the phase plate is padded beyond the aperture so that the wind shift over the
 exposure fits, its grid step is `img_spec.grid_step`, and the plan is adapted to `deviceadapter`.
@@ -57,12 +57,12 @@ struct SimulationBuffers{PB,
     images::OutT
 end
 SimulationBuffers(pb) =
-    SimulationBuffers(pb, allocate_phases(pb), nothing, nothing, nothing, nothing)
+    SimulationBuffers(pb, allocate_output(pb), nothing, nothing, nothing, nothing)
 function SimulationBuffers(::Type{T}, atm_spec::AtmosphereSpec, img_spec::ImagingSpec; batch::Int=1, deviceadapter=identity) where {T}
     pb = _phase_sampler(atm_spec, padded_plate_size(atm_spec, img_spec), img_spec.grid_step, batch, deviceadapter)
     img_plan = adapt(deviceadapter, ImagingPlan(atm_spec, img_spec))
     ob = OpticalBuffers(img_plan; batch)
-    SimulationBuffers(pb, allocate_phases(pb), ob, img_plan, imgbuf(ob), imgbuf(T, ob))
+    SimulationBuffers(pb, allocate_output(pb), ob, img_plan, allocate_output(ob), allocate_output(T, ob))
 end
 batch_length(sb::SimulationBuffers) = batch_length(sb.phase_buffers)
 

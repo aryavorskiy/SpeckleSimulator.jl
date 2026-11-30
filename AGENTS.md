@@ -31,7 +31,7 @@ src/
   utils.jl        # get_num_threads / set_num_threads, device_eigen, diameter, Maybe
   io.jl           # BufferedDataset, read_batch!, write_batch!, HDF5File, open_file, prepare_dataset
   atmosphere.jl   # Phase generation: kolmogorov_covmat, KarhunenLoeveSampler, HardingInterpolator,
-                  #   SavedPhaseReader, PhaseBuffers; specs SingleLayer / SavedPhases
+                  #   SavedPhaseReader, InterpolatedPhases; specs SingleLayer / SavedPhases
   imaging.jl      # Optical pipeline: FilterSpec, ReadoutSpec, Exposure, true-sky models, ImagingSpec,
                   #   CircularAperture, BilinearInterpolator, ImagingPlan, OpticalBuffers,
                   #   forward_pass! / backward_pass!, write_wavefront!, wavefront_to_psf!, compute_psf!,
@@ -54,17 +54,17 @@ from `atmosphere.jl`; `simulation.jl` uses both.
 
 ### Phase generation pipeline
 
-`SingleLayer` → `PhaseBuffers(spec, plate_size[, d]; grid_step, batch, deviceadapter)` →
-`out = allocate_phases(pb)` → `samplephases!(out, pb)` fills `out` with a `(nx, ny[, batch])` block of phases.
+`SingleLayer` → `InterpolatedPhases(spec, plate_size[, d]; grid_step, batch, deviceadapter)` →
+`out = allocate_output(pb)` → `samplephases!(out, pb)` fills `out` with a `(nx, ny, batch)` block of phases.
 
-`PhaseBuffers` does **not** own an output array; the caller allocates it. It groups a
+`InterpolatedPhases` does **not** own an output array; the caller allocates it. It groups a
 `KarhunenLoeveSampler`, an optional `HardingInterpolator` with its low-resolution intermediate array,
 and the ``r_0`` scale factor. The sampler and the interpolator are also usable on their own
 (`samplephases!`, `harding_interpolate!`).
 
-`SavedPhases` does not go through `PhaseBuffers`: it is replayed by a `SavedPhaseReader`, which has the
-same `allocate_phases` / `samplephases!` interface. The internal `_phase_sampler(spec, plate_size,
-grid_step, batch, deviceadapter)` picks `PhaseBuffers` or `SavedPhaseReader` for a spec.
+`SavedPhases` does not go through `InterpolatedPhases`: it is replayed by a `SavedPhaseReader`, which has the
+same `allocate_output` / `samplephases!` interface. The internal `_phase_sampler(spec, plate_size,
+grid_step, batch, deviceadapter)` picks `InterpolatedPhases` or `SavedPhaseReader` for a spec.
 
 Concrete specs: `SingleLayer` (KL decomposition + optional Harding interpolation),
 `SavedPhases` (replays from a dataset, cropping to `plate_size`).
@@ -80,8 +80,8 @@ apply_truesky!(psf, true_sky, bufs)     # convolve with PointSource / DoubleSyst
 readout!(images, psf, img_spec.readout_spec)
 ```
 
-The caller supplies `psf` and `images` (`imgbuf(bufs)` / `imgbuf(T, bufs)` allocate arrays matching the
-buffers). `SimulationBuffers` (in `simulation.jl`, internal) bundles the phase sampler (`PhaseBuffers`
+The caller supplies `psf` and `images` (`allocate_output(bufs)` / `allocate_output(T, bufs)` allocate arrays matching the
+buffers). `SimulationBuffers` (in `simulation.jl`, internal) bundles the phase sampler (`InterpolatedPhases`
 or `SavedPhaseReader`), phases block,
 `OpticalBuffers`, plan, `psf` and `images` for the simulation loop; `SimulationBuffers(pb)` is the
 phases-only variant. The phase plate is padded beyond the aperture to fit the wind shift over the exposure.
@@ -105,7 +105,7 @@ whether the KL eigendecomposition can run on the device; otherwise it runs on th
 directly. The constructors take `d` (aperture diameter) as a **mandatory positional** argument
 (it may be `nothing` when the `grid_step` keyword is given) and derive `grid_step = d / diameter(aperture)`,
 where `diameter` requires a square grid; a `grid_step` keyword overrides that value. `simulate_phases`,
-`PhaseBuffers` and `SavedPhases` accept `d` as an **optional positional** argument. With neither `d` nor
+`InterpolatedPhases` and `SavedPhases` accept `d` as an **optional positional** argument. With neither `d` nor
 `grid_step`, `SingleLayer` throws an `ArgumentError`; `SavedPhases` keeps `grid_step = nothing` and takes
 the grid step of the imaging setup (a mismatching explicit grid step is an `ArgumentError`). There is no
 `ap_step` helper — use
