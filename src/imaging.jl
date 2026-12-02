@@ -612,10 +612,10 @@ function CircularAperture(::Type{T}, sz::NTuple{2}, radius=minimum((sz .- 1) .÷
         r = sqrt(x^2 + y^2)
         if r < radius - aa_dist / 2
             aperture[I] = 1
-        elseif r > radius + aa_dist / 2
+        elseif r ≥ radius + aa_dist / 2
             aperture[I] = 0
         else
-            aperture[I] = 0.5 - (r - radius) / aa_dist
+            aperture[I] = round(T, 0.5 - (r - radius) / aa_dist, RoundNearestTiesUp)
         end
     end
     return aperture

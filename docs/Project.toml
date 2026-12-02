@@ -1,8 +1,10 @@
 [deps]
-SpeckleSimulator = "b10e1436-1925-4c36-93d0-25dc9f56f811"
 CairoMakie = "13f3f980-e62b-5c42-98c6-ff1f3baf88f0"
 Documenter = "e30172f5-a6a5-5a46-863b-614d45cd2de4"
+FFTW = "7a1cc6ca-52ef-59f5-83cd-3a7055c09341"
 HDF5 = "f67ccb44-e63f-5c2f-98bd-6dc0ccc4ba2f"
+MakieBake = "a115e09d-244e-4709-8d7d-89753b11a70b"
+SpeckleSimulator = "b10e1436-1925-4c36-93d0-25dc9f56f811"
 Statistics = "10745b16-79ce-11e8-11f9-7d13ad32a3b2"
 
 [sources]
@@ -10,3 +12,4 @@ SpeckleSimulator = {path = "/Users/aleksani/Documents/Julia Projects/SpeckleSimu
 
 [compat]
 Documenter = "1"
+MakieBake = "0.1"

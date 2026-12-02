@@ -67,6 +67,8 @@ To write phase screens to HDF5, pass a file name or [`HDF5File`](@ref):
 simulate_phases(atm, (64, 64), 2; n=3000, file="phases.h5")
 ```
 
+See also: [Kolmogorov statistics](@ref), [Harding interpolation](@ref).
+
 ## True-Sky Models
 
 An imaging simulation needs an aperture, photon budget, atmosphere, and true-sky model. The package
@@ -122,6 +124,8 @@ end
 fig
 ```
 
+See also: [True-sky models](@ref), [Readout](@ref).
+
 ## Multi-wavelength Imaging
 
 Atmospheric phase screens are wavelength-dependent: the same wavefront distortion produces a phase
@@ -138,7 +142,7 @@ using SpeckleSimulator
 using CairoMakie, Statistics
 
 aperture = CircularAperture((64, 64), 30)
-atm = SingleLayer(0.2m)
+atm = SingleLayer(0.15m)
 
 # Two narrow-band filters centred at 550 nm and 820 nm
 filter_vis = FilterSpec(550nm; bandwidth=40nm)
@@ -171,6 +175,8 @@ fig
 !!! note
     The angular resolution of the final images is determined by ``\delta \theta = \frac{\lambda_{base}}{2\alpha D}``, where ``\alpha`` is the Nyquist oversampling factor (default 1, see [`ImagingSpec`](@ref) manual for details).
 
+See also: [Filters](@ref), [Optical model](@ref), [Saved phases](@ref).
+
 ## Variable exposure times
 
 To simulate long exposures you need non-zero wind velocity on the atmosphere spec and non-zero
@@ -184,7 +190,7 @@ padding so that the wind shift fits inside it:
 ```@example variable_exposure
 using SpeckleSimulator, CairoMakie
 # r0 = 0.2 m, aperture d = 2 m represented on 64 pixels → r0 in same units as d
-atm = SingleLayer(0.2m, harding=(; nsteps=:auto))
+atm = SingleLayer(0.15m, harding=(; nsteps=:auto))
 phases = simulate_phases(atm, (128, 128); n=1, grid_step=2m/64)
 nothing # hide
 ```
@@ -215,6 +221,48 @@ heatmap(fig[2, 2], img_long; heatmap_kws("0.5 s")...)
 fig
 ```
 
+See also: [Exposure](@ref), [Saved phases](@ref).
+
+## Wind-driven speckle evolution
+
+Under the frozen-flow hypothesis the wind carries the phase screen across the aperture, and the
+speckle pattern evolves with it. To animate this, sample one screen longer than the aperture, slice
+it into a sequence of shifted frames and replay them with [`SavedPhases`](@ref):
+
+```@example wind
+using SpeckleSimulator, CairoMakie
+
+atm = SingleLayer(0.1m)
+phases = simulate_phases(atm, (128, 64); n=1, grid_step=1m/64)
+frames = stack(phases[s+1:s+64, :, 1] for s in 0:63)   # shift by one pixel per frame
+
+aperture = CircularAperture((64, 64))
+img_spec = ImagingSpec(aperture, 1m)
+images = simulate_images(SavedPhases(frames), img_spec; n=64, savephases=false).images
+nothing # hide
+```
+
+Each frame is then drawn into a Makie figure and recorded:
+
+```@example wind
+k = Observable(1)
+mask = ifelse.(aperture .> 0, 1.0, NaN)
+fig = Figure(size=(500, 250))
+heatmap(fig[1, 1], @lift(frames[:, :, $k] .* mask); colormap=:viridis,
+    colorrange=extrema(frames), axis=(; aspect=DataAspect(), title="Wavefront"))
+heatmap(fig[1, 2], @lift(images[33:96, 33:96, $k]); colormap=:jet,
+    colorrange=(0, maximum(images) / 2), axis=(; aspect=DataAspect(), title="Speckle image"))
+hidedecorations!.(contents(fig.layout))
+record(fig, "wind.gif", 1:64; framerate=15, px_per_unit=1) do i
+    k[] = i
+end
+nothing # hide
+```
+
+![Speckle evolution](wind.gif)
+
+See also: [Saved phases](@ref), [Exposure](@ref).
+
 ## HDF5 Output
 
 For large runs, write directly to HDF5 instead of holding all frames in memory:
@@ -242,3 +290,5 @@ We wrote two simulation runs to the same file under different groups. Each group
 - `"phases"`: phase screens with shape `(Px, Py, n)`, when `savephases=true`.
 
 Set `savephases=false` to reduce disk use when only images are needed.
+
+See also: [Output](@ref), [Batch size](@ref).

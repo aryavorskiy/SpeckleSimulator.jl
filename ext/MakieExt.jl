@@ -106,13 +106,13 @@ function SpeckleSimulator.speckle_viewer(::Type{T}=Float64;
     Colorbar(fig[3, 1], hm_p, label="Phase Screen (rad)", ticks=MultiplesTicks(5, pi, "π"),
         flipaxis=false, height=cbar_height(ax_p), tellheight=false, valign=:center, ticklabelspace=48.0)
 
-    ax_i, hm_i = heatmap(fig[3, 3], speckle_pattern, colormap=:inferno, axis=axis_kw)
+    ax_i, hm_i = heatmap(fig[3, 3], speckle_pattern, colormap=:jet, axis=axis_kw)
     Colorbar(fig[3, 4], hm_i, label="PSF (normalized)", tellheight=false,
         height=cbar_height(ax_i), valign=:center, ticklabelspace=48.0)
     hidedecorations!(ax_i)
 
     Label(fig[4, :], """
-    Hint: drag or scroll to zoom, left-click to pan, ctrl+click to reset view.
+    Hint: drag or scroll to zoom, right-click to pan, ctrl+click to reset view.
     """, fontsize=12)
     fig
 end

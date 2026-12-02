@@ -38,7 +38,7 @@ function kolmogorov_covmat(W::AbstractMatrix, r₀_px::Number=one(eltype(W)))
     Cc = sum(Cp .* vec(Wp))
     return C .- (Cp .+ Cp') .+ Cc
 end
-kolmogorov_covmat(::Type{T}, sz::NTuple{2,Int}, r₀::Number=1.0) where T = kolmogorov_covmat(ones(sz), convert(T, r₀))
+kolmogorov_covmat(::Type{T}, sz::NTuple{2,Int}, r₀::Number=1.0) where T = kolmogorov_covmat(ones(T, sz), convert(T, r₀))
 kolmogorov_covmat(sz::NTuple{2,Int}, r₀::Number=1.0) = kolmogorov_covmat(typeof(r₀), sz, r₀)
 
 """

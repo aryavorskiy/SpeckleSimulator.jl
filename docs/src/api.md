@@ -30,3 +30,8 @@ Pages = ["imaging.jl"]
 Modules = [SpeckleSimulator]
 Pages = ["simulation.jl", "io.jl"]
 ```
+
+## Interactive viewer
+```@docs
+speckle_viewer
+```

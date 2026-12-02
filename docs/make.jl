@@ -14,8 +14,14 @@ makedocs(
         assets = [asset("assets/favicon-96x96.png", class=:ico, islocal=true)],
     ),
     pages = [
-        "Overview" => "index.md",
+        "Home" => "index.md",
         "Examples" => "examples.md",
+        "Manual" => [
+            "Simulation basics" => "manual/basics.md",
+            "Phase screens" => "manual/phases.md",
+            "Optics and detection" => "manual/imaging.md",
+            "Performance and GPUs" => "manual/performance.md",
+        ],
         "API Reference" => "api.md",
     ],
 )
