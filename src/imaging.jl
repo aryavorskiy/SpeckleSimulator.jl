@@ -48,71 +48,6 @@ function FilterSpec(base_wavelength::Number=DEFAULT_WAVELEN; bandwidth=0, tcente
     return FilterSpec(wavelengths, intensities)
 end
 
-struct BilinearInterpolator{IT,VT}
-    ix::IT
-    iy::IT
-    ixp1::IT
-    iyp1::IT
-    tx::VT
-    ty::VT
-    can_ff::Bool
-end
-function BilinearScale(to::AbstractArray, scale::Real, sz=(size(to, 1), size(to, 2)))
-    nx, ny = sz
-    sx = range(-nx ÷ 2 / scale + nx ÷ 2 + 1, step=1/scale, length=nx)
-    sy = range(-ny ÷ 2 / scale + ny ÷ 2 + 1, step=1/scale, length=ny)
-    ix = copy!(similar(to, Int, nx), clamp.(floor.(Int, sx), 1, nx))
-    iy = copy!(similar(to, Int, ny), clamp.(floor.(Int, sy), 1, ny))
-    ixp1 = copy!(similar(to, Int, nx), clamp.(ceil.(Int, sx), 1, nx))
-    iyp1 = copy!(similar(to, Int, ny), clamp.(ceil.(Int, sy), 1, ny))
-    tx = real(oftype(vec(to), sx) .- ix)
-    ty = real(oftype(vec(to), sy) .- iy)
-    return BilinearInterpolator(ix, iy, ixp1, iyp1, tx, ty, scale≈1)
-end
-function BilinearShift(to::AbstractArray, offset::NTuple{2}, sz=(size(to, 1), size(to, 2)))
-    nx, ny = sz
-    ix = range(floor(Int, 1 + offset[1]), length=nx)
-    iy = range(floor(Int, 1 + offset[2]), length=ny)
-    ixp1 = range(ceil(Int, 1 + offset[1]), length=nx)
-    iyp1 = range(ceil(Int, 1 + offset[2]), length=ny)
-    tx = convert(real(eltype(to)), offset[1] - floor(offset[1]))
-    ty = convert(real(eltype(to)), offset[2] - floor(offset[2]))
-    return BilinearInterpolator(ix, iy, ixp1, iyp1, tx, ty, all(isinteger, offset))
-end
-adapt_structure(to, interp::BilinearInterpolator) = BilinearInterpolator(
-    adapt(to, interp.ix), adapt(to, interp.iy), adapt(to, interp.ixp1), adapt(to, interp.iyp1),
-    adapt(to, interp.tx), adapt(to, interp.ty), interp.can_ff)
-
-"""
-    bilinear_interpolate!(to, from, interp[, α, β, g, h])
-
-Performs bilinear interpolation of `from` onto `to` using the precomputed `interp` indices and weights.
-
-# Arguments
-- `to`: output array to be filled with interpolated values.
-- `from`: input array to be interpolated.
-- `interp`: a `BilinearInterpolator` object containing precomputed indices and weights.
-- `α` and `β`: optional scaling factors for the output. If provided, the output is computed
-  as `to = α * interpolate(from) + β * to`. Can be scalar or array of the same size as `to`.
-- `g` and `h`: optional functions applied to the input after and before interpolation, respectively.
-"""
-function bilinear_interpolate!(to::AbstractArray, from::AbstractArray, interp::BilinearInterpolator,
-        α=true, β=false, g=identity, h=identity)
-    tx = interp.tx
-    ty = transpose(interp.ty)
-
-    if interp.can_ff
-        @views @inbounds @. to = α * g(h(from[interp.ix, interp.iy, :])) + β * to
-    else
-        @views @inbounds @. to = α * g(
-            (1 - tx) * (1 - ty) * h(from[interp.ix, interp.iy, :]) +
-            tx * (1 - ty) * h(from[interp.ixp1, interp.iy, :]) +
-            (1 - tx) * ty * h(from[interp.ix, interp.iyp1, :]) +
-            tx * ty * h(from[interp.ixp1, interp.iyp1, :])) + β * to
-    end
-    return to
-end
-
 """
     ReadoutSpec(nphotons[, background, readout, bias, gain])
 
@@ -401,7 +336,7 @@ struct FilterChannel{IT<:BilinearInterpolator, T}
 end
 adapt_structure(to, ch::FilterChannel) =
     FilterChannel(adapt(to, ch.interpolator), ch.phs_factor, ch.weight)
-FilterChannel(aperture::AbstractArray, lambda_rel, inten, imgsize = size(aperture)[1:2]) =
+FilterChannel(aperture::AbstractArray, lambda_rel, inten=1, imgsize = size(aperture)[1:2]) =
     FilterChannel(BilinearScale(aperture, lambda_rel, imgsize), 1 / lambda_rel, inten / lambda_rel^2)
 
 """
@@ -447,6 +382,7 @@ function maybethreads(f::Function, bufs::OpticalBuffers)
                 (bufs.fftplans[j],), (zs,)), zs)
         end
     end
+    return nothing
 end
 
 function OpticalBuffers(pupil_buffer::AbstractArray{<:Complex, 3}; nthreads::Int=get_num_threads())
@@ -511,7 +447,7 @@ function write_wavefront!(pupil::AbstractArray, phases::AbstractArray, offset::T
         fill!(pupil, 0)
         ap_slice = @view pupil[Cx - M ÷ 2 + 1:Cx - M ÷ 2 + M, Cy - N ÷ 2 + 1:Cy - N ÷ 2 + N, :]
         bilinear_interpolate!(ap_slice, phases, BilinearShift(ap_slice, offset), aperture, true,
-            cis, Base.Fix2(*, phs_factor))
+            cis ∘ Base.Fix2(*, phs_factor), identity)
     end
     return pupil
 end
@@ -533,15 +469,19 @@ write_wavefront!(buf::OpticalBuffers, phases, args...; kw...) = maybethreads(buf
 end
 
 """
-    wavefront_to_psf!(psf, bufs::OpticalBuffers, ch::FilterChannel[, α, β])
+    wavefront_to_psf!(psf, bufs::OpticalBuffers[, scale, α, β])
 
 Propagate the pupil field currently in `bufs` to the focal plane and write its intensity into `psf`,
-rescaled to `ch`'s plate scale: `psf = α * ch.weight * intensity + β * psf`. With the default
+rescaled to `scale`: `psf = α * scale_by(intensity, scale) + β * psf`. With the default
 `β = false` this overwrites `psf`; pass `β = true` to accumulate.
 """
 wavefront_to_psf!(psf, buf::OpticalBuffers, ch::FilterChannel, α=true, β=false) = maybethreads(buf) do bufview, zs
     forward_pass!(bufview)
     @views bilinear_interpolate!(psf[:, :, zs], bufview.focal_buffer, ch.interpolator, α * ch.weight, β, identity, abs2)
+end
+function wavefront_to_psf!(psf, buf::OpticalBuffers, scale::Real=1, α=true, β=false)
+    fch = FilterChannel(psf, scale, 1)
+    wavefront_to_psf!(psf, buf, fch, α, β)
 end
 
 """

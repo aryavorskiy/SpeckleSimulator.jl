@@ -22,7 +22,7 @@ samplephases!
 ## Imaging specifications
 ```@autodocs
 Modules = [SpeckleSimulator]
-Pages = ["imaging.jl"]
+Pages = ["imaging.jl", "interpolation.jl"]
 ```
 
 ## Running simulations

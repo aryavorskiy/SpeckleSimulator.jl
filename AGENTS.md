@@ -30,10 +30,11 @@ src/
   SpeckleSimulator.jl  # Module, includes/exports, `speckle_viewer` stub
   utils.jl        # get_num_threads / set_num_threads, device_eigen, diameter, Maybe
   io.jl           # BufferedDataset, read_batch!, write_batch!, HDF5File, open_file, prepare_dataset
+  interpolation.jl # BilinearInterpolator, BilinearScale / BilinearShift, bilinear_interpolate!
   atmosphere.jl   # Phase generation: kolmogorov_covmat, KarhunenLoeveSampler, HardingInterpolator,
                   #   SavedPhaseReader, InterpolatedPhases; specs SingleLayer / SavedPhases
   imaging.jl      # Optical pipeline: FilterSpec, ReadoutSpec, Exposure, true-sky models, ImagingSpec,
-                  #   CircularAperture, BilinearInterpolator, ImagingPlan, OpticalBuffers,
+                  #   CircularAperture, ImagingPlan, OpticalBuffers,
                   #   forward_pass! / backward_pass!, write_wavefront!, wavefront_to_psf!, compute_psf!,
                   #   apply_truesky!, readout!
   simulation.jl   # SimulationBuffers, simulation_run!!, simulation_run, public API:
@@ -45,8 +46,8 @@ docs/             # Documenter.jl source
 contrib/          # Notebooks and benchmarks (not part of the package)
 ```
 
-**Include order is load-order constrained**: `utils.jl`, `io.jl`, `atmosphere.jl`, `imaging.jl`,
-`simulation.jl`, `precompile.jl`. `io.jl` must come before `atmosphere.jl` because `SavedPhaseReader`
+**Include order is load-order constrained**: `utils.jl`, `io.jl`, `interpolation.jl`, `atmosphere.jl`,
+`imaging.jl`, `simulation.jl`, `precompile.jl`. `io.jl` must come before `atmosphere.jl` because `SavedPhaseReader`
 wraps a `BufferedDataset`; `imaging.jl` uses `AtmosphereSpec` and helpers
 from `atmosphere.jl`; `simulation.jl` uses both.
 

@@ -2,29 +2,30 @@ module SpeckleSimulator
 
 using Unitful
 export @u_str
-import Unitful: m, cm, mm, μm, nm
-export m, cm, mm, μm, nm
-import Unitful: s, ms, μs, ns
-export s, ms, μs, ns
+import Unitful: cm, m, mm, nm, μm
+export cm, m, mm, nm, μm
+import Unitful: ms, ns, s, μs
+export ms, ns, s, μs
 
 include("utils.jl")
 export get_num_threads, set_num_threads
 include("io.jl")
 export HDF5File
+include("interpolation.jl")
+export read_windows, read_windows!
 include("atmosphere.jl")
 export SavedPhases, SingleLayer, kolmogorov_covmat
 # Low-level phase-generation API
-export HardingInterpolator, KarhunenLoeveSampler, InterpolatedPhases,
-    harding_interpolate, harding_interpolate!,
-    harding_upsample, harding_upsample!,
-    samplephases, samplephases!, scale_phases!
+export HardingInterpolator, InterpolatedPhases, KarhunenLoeveSampler, harding_interpolate,
+    harding_interpolate!, harding_upsample, harding_upsample!, samplephases,
+    samplephases!, scale_phases!
 
 include("imaging.jl")
 export CircularAperture, DoubleSystem, Exposure, FilterSpec, ImagingSpec, PointSource,
     ReadoutSpec, TrueSkyImage
 # Low-level imaging API
-export BilinearInterpolator, ImagingPlan, OpticalBuffers, apply_truesky!, compute_images,
-    compute_images!, compute_psf!, write_wavefront!, wavefront_to_psf!, readout!
+export ImagingPlan, OpticalBuffers, apply_truesky!, compute_images, compute_images!,
+    compute_psf!, readout!, wavefront_to_psf!, write_wavefront!
 include("simulation.jl")
 export simulate_images, simulate_phases
 
