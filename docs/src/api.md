@@ -11,7 +11,7 @@ Modules = [SpeckleSimulator]
 ## Setting up the atmosphere model
 ```@autodocs
 Modules = [SpeckleSimulator]
-Pages = ["atmosphere.jl"]
+Pages = ["atmosphere.jl", "harding.jl"]
 Filter = t -> t !== samplephases!
 ```
 

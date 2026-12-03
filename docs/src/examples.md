@@ -226,19 +226,18 @@ See also: [Exposure](@ref), [Saved phases](@ref).
 ## Wind-driven speckle evolution
 
 Under the frozen-flow hypothesis the wind carries the phase screen across the aperture, and the
-speckle pattern evolves with it. To animate this, sample one screen longer than the aperture, slice
-it into a sequence of shifted frames and replay them with [`SavedPhases`](@ref):
+speckle pattern evolves with it. To animate this, draw a sequence of shifted frames with
+[`FrozenFlow`](@ref) and replay them with [`SavedPhases`](@ref):
 
 ```@example wind
 using SpeckleSimulator, CairoMakie
 
 atm = SingleLayer(0.1m)
-phases = simulate_phases(atm, (128, 64); n=1, grid_step=1m/64)
-frames = stack(phases[s+1:s+64, :, 1] for s in 0:63)   # shift by one pixel per frame
-
+ff = FrozenFlow(atm, (64, 64), 1m; offsets=[(k * 1m / 64, 0m) for k in 0:127])   # 1px per frame
+frames = samplephases(ff)
 aperture = CircularAperture((64, 64))
 img_spec = ImagingSpec(aperture, 1m)
-images = simulate_images(SavedPhases(frames), img_spec; n=64, savephases=false).images
+images = simulate_images(SavedPhases(frames), img_spec; n=128, savephases=false).images
 nothing # hide
 ```
 
@@ -253,7 +252,7 @@ heatmap(fig[1, 1], @lift(frames[:, :, $k] .* mask); colormap=:viridis,
 heatmap(fig[1, 2], @lift(images[33:96, 33:96, $k]); colormap=:jet,
     colorrange=(0, maximum(images) / 2), axis=(; aspect=DataAspect(), title="Speckle image"))
 hidedecorations!.(contents(fig.layout))
-record(fig, "wind.gif", 1:64; framerate=15, px_per_unit=1) do i
+record(fig, "wind.gif", 1:128; framerate=15, px_per_unit=1) do i
     k[] = i
 end
 nothing # hide
@@ -261,7 +260,7 @@ nothing # hide
 
 ![Speckle evolution](wind.gif)
 
-See also: [Saved phases](@ref), [Exposure](@ref).
+See also: [`FrozenFlow`](@ref), [Saved phases](@ref), [Exposure](@ref).
 
 ## HDF5 Output
 

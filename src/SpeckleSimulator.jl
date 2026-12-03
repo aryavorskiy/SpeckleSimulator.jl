@@ -15,10 +15,12 @@ include("interpolation.jl")
 export read_windows, read_windows!
 include("atmosphere.jl")
 export SavedPhases, SingleLayer, kolmogorov_covmat
-# Low-level phase-generation API
-export FrozenFlow, HardingInterpolator, InterpolatedPhases, KarhunenLoeveSampler, harding_interpolate,
-    harding_interpolate!, harding_upsample, harding_upsample!, samplephases,
+export FrozenFlow, KarhunenLoeveSampler, samplephases,
     samplephases!, scale_phases!
+include("harding.jl")
+# Low-level phase-generation API
+export HardingInterpolator, InterpolatedPhases, harding_interpolate,
+    harding_interpolate!, harding_upsample, harding_upsample!
 
 include("imaging.jl")
 export CircularAperture, DoubleSystem, Exposure, FilterSpec, ImagingSpec, PointSource,

@@ -144,6 +144,17 @@ The `harding` keyword of [`SingleLayer`](@ref) is passed to the [`HardingInterpo
 `SingleLayer(0.1m; harding=(; size_heuristics=2048))`. The
 [phase screen example](@ref "Phase Screen Generation") checks the resulting statistics.
 
+## Frozen flow
+
+[`FrozenFlow`](@ref) models a phase screen carried across the aperture by the wind (the frozen-flow
+hypothesis). It draws one plate with [`InterpolatedPhases`](@ref), large enough to contain the
+aperture at every requested offset, and reads out one frame per offset with [`read_windows!`](@ref),
+bilinearly interpolating at non-integer offsets. The offsets are in the units of `d` / `grid_step`,
+e.g. `[(k * v / f, 0m) for k in 0:n-1]` for a wind speed `v` and a frame rate `f`. The frames
+within one [`samplephases!`](@ref) call are correlated, and every call draws a new, independent
+plate. The [low-level pipeline example](@ref "Low-level pipeline") uses it to model adaptive
+optics.
+
 ## Saved phases
 
 [`SavedPhases`](@ref) replays phase screens from a 3D array or an HDF5 dataset, frame by frame. Each

@@ -92,12 +92,11 @@ Please note that this package is in early development. There are multiple featur
 - More advanced atmosphere models
     - [x] Harding interpolation
     - [x] Frozen flow (long exposures)
-    - [ ] Frozen flow (time series)
+    - [x] Frozen flow (time series)
     - [ ] Multi-layer atmospheres
 - Input/Output
     - [x] HDF5 support
     - [x] Phase loader
-    - [ ] PSF loader for true-sky application
 - [x] Long exposures
 - [x] Multi-wavelength imaging
 - [ ] Wavefront sensor simulation

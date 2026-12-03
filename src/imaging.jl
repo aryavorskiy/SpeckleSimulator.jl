@@ -447,19 +447,6 @@ function write_wavefront!(pupil::AbstractArray, phases::AbstractArray, offset::T
     end
     return pupil
 end
-function write_wavefront!(pupil::AbstractArray, phases::AbstractArray, offsets::Vector{<:Tuple};
-        aperture::Maybe{AbstractMatrix}=nothing, phs_factor=true)
-    size(pupil, 3) == length(offsets) ||
-        throw(DimensionMismatch("Number of offsets does not match batch length"))
-    for (i, offset) in enumerate(offsets)
-        if ndims(phases) == 2 || size(phases, 3) == 1
-            @views write_wavefront!(pupil[:, :, i], phases, offset; aperture, phs_factor)
-        else
-            @views write_wavefront!(pupil[:, :, i], phases[:, :, i], offset; aperture, phs_factor)
-        end
-    end
-    return pupil
-end
 write_wavefront!(buf::OpticalBuffers, phases, args...; kw...) = maybethreads(buf) do bufview, zs
     @views write_wavefront!(bufview.pupil_buffer, phases[:, :, zs], args...; kw...)
 end
