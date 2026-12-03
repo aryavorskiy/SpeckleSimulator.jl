@@ -56,36 +56,47 @@ function bilinear_interpolate!(to::AbstractArray, from::AbstractArray, interp::B
     return to
 end
 
+offsets_bbox(offsets) = (minimum(first, offsets), minimum(last, offsets)),
+    (maximum(first, offsets), maximum(last, offsets))
+function to_first_quadrant(offsets)
+    lo, _ = offsets_bbox(offsets)
+    return [offset .- lo for offset in offsets]
+end
+function padded_plate_size(sz::NTuple{2,Int}, offsets)
+    lo, hi = offsets_bbox(offsets)
+    return sz .+ ceil.(Int, hi) .- floor.(Int, lo)
+end
 function check_offsets(window_axes, plate_axes, offsets)
     isempty(offsets) && return
-    lo = floor.(Int, (minimum(first, offsets), minimum(last, offsets)))
-    hi = ceil.(Int, (maximum(first, offsets), maximum(last, offsets)))
-    required = map((ax, l, h) -> first(ax)+l:last(ax)+h, window_axes, lo, hi)
+    lo, hi = offsets_bbox(offsets)
+    required = map((ax, l, h) -> first(ax)+floor(Int, l):last(ax)+ceil(Int, h), window_axes, lo, hi)
     all(map(issubset, required, plate_axes)) || throw(ArgumentError(
         lazy"Offsets require plate indices $required, but the plate has axes $plate_axes"))
 end
 
 """
-    read_windows!(batch, plate, offsets)
+    read_windows!(batch, plate, offsets[, α, β])
 
 Read out `(nx, ny)` windows of a 2D `plate` at the given `offsets` and write them into the frames of
-`batch`, bilinearly interpolating at non-integer offsets: `batch[x, y, k] = plate(x + dx, y + dy)` with
-`(dx, dy) = offsets[k]`.
+`batch`, bilinearly interpolating at non-integer offsets: `batch[x, y, k] = α * plate(x + dx, y + dy) +
+β * batch[x, y, k]` with `(dx, dy) = offsets[k]`.
 
 # Arguments
 - `batch`: `(nx, ny, n)` output array, `n == length(offsets)`.
 - `plate`: 2D array the windows are read from. It must contain every window.
 - `offsets`: vector of `(dx, dy)` shifts in pixels; `(0, 0)` reads out `plate[1:nx, 1:ny]`. If offsets
   are non-integer, bilinear interpolation is used.
+- `α` and `β`: optional scaling factors (default `true` and `false`, i. e. overwrite `batch`).
 """
-function read_windows!(batch::AbstractArray, plate::AbstractMatrix, offsets::AbstractVector{<:NTuple{2}})
+function read_windows!(batch::AbstractArray, plate::AbstractMatrix, offsets::AbstractVector{<:NTuple{2}},
+        α=true, β=false)
     ix, iy, ib = axes(batch)
     length(ib) == length(offsets) ||
         throw(DimensionMismatch(lazy"batch has $(length(ib)) frames, but $(length(offsets)) offsets were given"))
     check_offsets((ix, iy), axes(plate), offsets)
     for j in ib
         interp = BilinearShift(batch, offsets[j])
-        @views bilinear_interpolate!(batch[ix, iy, j], plate, interp)
+        @views bilinear_interpolate!(batch[ix, iy, j], plate, interp, α, β)
     end
     return batch
 end

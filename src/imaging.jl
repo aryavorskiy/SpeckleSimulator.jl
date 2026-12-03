@@ -296,11 +296,7 @@ function long_exp_offsets(atm_spec::AtmosphereSpec, img_spec::ImagingSpec)
     else
         offset_list = [NoUnits.(atm_spec.wind_velocity .* (img_spec.exposure.exptime * j / (n - 1) / img_spec.grid_step)) for j in 0:n-1]
     end
-    if img_spec.exposure.round_offsets
-        offset_list = [round.(offset) for offset in offset_list]
-    end
-    mins = minimum(first, offset_list), minimum(last, offset_list)
-    return [offset .- mins for offset in offset_list]
+    return to_first_quadrant(offset_list)
 end
 function ImagingPlan(atm_spec::AtmosphereSpec, img_spec::ImagingSpec)
     offsets = long_exp_offsets(atm_spec, img_spec)
@@ -554,8 +550,10 @@ function CircularAperture(::Type{T}, sz::NTuple{2}, radius=minimum((sz .- 1) .÷
             aperture[I] = 1
         elseif r ≥ radius + aa_dist / 2
             aperture[I] = 0
-        else
+        elseif T <: Integer
             aperture[I] = round(T, 0.5 - (r - radius) / aa_dist, RoundNearestTiesUp)
+        else
+            aperture[I] = 0.5 - (r - radius) / aa_dist
         end
     end
     return aperture

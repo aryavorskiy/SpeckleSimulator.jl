@@ -16,7 +16,7 @@ export read_windows, read_windows!
 include("atmosphere.jl")
 export SavedPhases, SingleLayer, kolmogorov_covmat
 # Low-level phase-generation API
-export HardingInterpolator, InterpolatedPhases, KarhunenLoeveSampler, harding_interpolate,
+export FrozenFlow, HardingInterpolator, InterpolatedPhases, KarhunenLoeveSampler, harding_interpolate,
     harding_interpolate!, harding_upsample, harding_upsample!, samplephases,
     samplephases!, scale_phases!
 

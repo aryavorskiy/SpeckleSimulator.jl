@@ -1,13 +1,5 @@
 using ProgressLogging
 
-function padded_plate_size(atm_spec::AtmosphereSpec, img_spec::ImagingSpec)
-    if iszero(img_spec.exposure.exptime) || all(iszero, atm_spec.wind_velocity)
-        return plate_size(img_spec)
-    end
-    max_offset = atm_spec.wind_velocity .* img_spec.exposure.exptime ./ img_spec.grid_step
-    return plate_size(img_spec) .+ ceil.(Int, abs.(NoUnits.(max_offset)))
-end
-
 function _phase_sampler(spec::SavedPhases{T}, plate_size::NTuple{2,Int}, grid_step::Maybe{Number}, batch::Int, _deviceadapter) where T
     spec.grid_step !== nothing && grid_step !== nothing && spec.grid_step != grid_step && throw(ArgumentError(
         "Saved phase dataset has grid step $(spec.grid_step), but $grid_step was requested."
@@ -59,7 +51,8 @@ end
 SimulationBuffers(pb) =
     SimulationBuffers(pb, allocate_output(pb), nothing, nothing, nothing, nothing)
 function SimulationBuffers(::Type{T}, atm_spec::AtmosphereSpec, img_spec::ImagingSpec; batch::Int=1, deviceadapter=identity) where {T}
-    pb = _phase_sampler(atm_spec, padded_plate_size(atm_spec, img_spec), img_spec.grid_step, batch, deviceadapter)
+    full_size = padded_plate_size(plate_size(img_spec), long_exp_offsets(atm_spec, img_spec))
+    pb = _phase_sampler(atm_spec, full_size, img_spec.grid_step, batch, deviceadapter)
     img_plan = adapt(deviceadapter, ImagingPlan(atm_spec, img_spec))
     ob = OpticalBuffers(img_plan; batch)
     SimulationBuffers(pb, allocate_output(pb), ob, img_plan, allocate_output(ob), allocate_output(T, ob))

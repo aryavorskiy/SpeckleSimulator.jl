@@ -475,8 +475,7 @@ end
 """
     InterpolatedPhases(atm_spec::SingleLayer, plate_size[, d][; grid_step, batch, deviceadapter])
 
-Everything needed to draw batches of phase screens. Owns no output array — allocate one with
-`allocate_output` and pass it to [`samplephases!`](@ref).
+Everything needed to draw batches of phase screens.
 
 Groups a sampler ([`KarhunenLoeveSampler`](@ref)), a scratch buffer for low-resolution phase screens,
 a [`HardingInterpolator`](@ref) for upsampling, and the additional scale factor encoding the ``r_0``.
@@ -538,6 +537,50 @@ function samplephases!(out::AbstractArray, pb::InterpolatedPhases, α=true, β=f
 end
 
 storage_array(pb::InterpolatedPhases) = storage_array(pb.sampler)
+
+"""
+    FrozenFlow(atm_spec::SingleLayer, plate_size[, d][; grid_step, offsets, deviceadapter])
+
+Draw sequences of phase screens under the frozen-flow hypothesis: a single phase plate is sampled, translated
+across the aperture, and every frame is a window of that plate at its own offset. The window contents are
+copied to the output array via [`read_windows!`](@ref), bilinearly interpolating at non-integer offsets.
+
+# Arguments
+- `atm_spec`: a [`SingleLayer`](@ref) describing the turbulence.
+- `plate_size`: `(nx, ny)` size of the output frames.
+- `d`: aperture diameter in the same units as ``r_0``; `plate_size` must be square when `d` is used.
+
+# Keyword Arguments
+- `grid_step`: physical size of one pixel; overrides the value derived from `d`.
+- `offsets`: vector of `(dx, dy)` shifts of the frames, in the same units as `d` / `grid_step`
+  (i. e. in pixels when `grid_step=1`). Only relative offsets matter: they are shifted so that the
+  smallest one is zero.
+- `deviceadapter`: storage adapter for the buffers (default `identity`, i. e. no transform).
+"""
+struct FrozenFlow{PT<:AtmosphereSampler,AT<:AbstractArray,OT<:NTuple{2,Number}} <: AtmosphereSampler
+    phase_sampler::PT
+    plate::AT
+    plate_size::NTuple{2,Int}
+    offsets::Vector{OT}
+end
+function FrozenFlow(spec::SingleLayer, plate_size::NTuple{2,Int}, d::Maybe{Number}=nothing;
+        grid_step::Maybe{Number}=nothing, offsets::AbstractVector{<:NTuple{2,Any}}, deviceadapter=identity)
+    isempty(offsets) && throw(ArgumentError("`offsets` must not be empty"))
+    grid_step_final = _resolve_grid_step(d, grid_step, plate_size)
+    T = numtype(spec.r₀)
+    offsets_px = to_first_quadrant([convert.(T, NoUnits.(offset ./ grid_step_final)) for offset in offsets])
+    full_size = padded_plate_size(plate_size, offsets_px)
+    phase_sampler = InterpolatedPhases(spec, full_size; grid_step=grid_step_final, batch=1, deviceadapter)
+    return FrozenFlow(phase_sampler, allocate_output(phase_sampler), plate_size, offsets_px)
+end
+plate_size(ff::FrozenFlow) = ff.plate_size
+batch_length(ff::FrozenFlow) = length(ff.offsets)
+storage_array(ff::FrozenFlow) = ff.plate
+
+function samplephases!(out::AbstractArray, ff::FrozenFlow, α=true, β=false)
+    samplephases!(ff.plate, ff.phase_sampler)
+    return read_windows!(out, view(ff.plate, :, :, 1), ff.offsets, α, β)
+end
 
 @doc """
     samplephases!(out, sampler::AtmosphereSampler[, α, β])

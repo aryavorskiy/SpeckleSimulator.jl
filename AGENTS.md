@@ -32,7 +32,7 @@ src/
   io.jl           # BufferedDataset, read_batch!, write_batch!, HDF5File, open_file, prepare_dataset
   interpolation.jl # BilinearInterpolator, BilinearScale / BilinearShift, bilinear_interpolate!
   atmosphere.jl   # Phase generation: kolmogorov_covmat, KarhunenLoeveSampler, HardingInterpolator,
-                  #   SavedPhaseReader, InterpolatedPhases; specs SingleLayer / SavedPhases
+                  #   SavedPhaseReader, InterpolatedPhases, FrozenFlow; specs SingleLayer / SavedPhases
   imaging.jl      # Optical pipeline: FilterSpec, ReadoutSpec, Exposure, true-sky models, ImagingSpec,
                   #   CircularAperture, ImagingPlan, OpticalBuffers,
                   #   forward_pass! / backward_pass!, write_wavefront!, wavefront_to_psf!, compute_psf!,
