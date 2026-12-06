@@ -435,14 +435,14 @@ The `OpticalBuffers` method writes into `bufs.pupil_buffer`, processing chunks o
 function write_wavefront!(pupil::AbstractArray, phases::AbstractArray, offset::Tuple=(0, 0);
         aperture::Maybe{AbstractMatrix}=nothing, phs_factor=true)
     if aperture === nothing
-        bilinear_interpolate!(pupil, phases, BilinearShift(pupil, offset), true, true,
+        bilinear_interpolate!(pupil, phases, BilinearShift(pupil, offset), true, false,
             cis, Base.Fix2(*, phs_factor))
     else
         M, N = size(aperture)
         Cx, Cy = size(pupil) .÷ 2
         fill!(pupil, 0)
         ap_slice = @view pupil[Cx - M ÷ 2 + 1:Cx - M ÷ 2 + M, Cy - N ÷ 2 + 1:Cy - N ÷ 2 + N, :]
-        bilinear_interpolate!(ap_slice, phases, BilinearShift(ap_slice, offset), aperture, true,
+        bilinear_interpolate!(ap_slice, phases, BilinearShift(ap_slice, offset), aperture, false,
             cis ∘ Base.Fix2(*, phs_factor), identity)
     end
     return pupil

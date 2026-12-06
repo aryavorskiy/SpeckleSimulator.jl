@@ -14,9 +14,13 @@ julia --threads=auto    # use all available cores
 ```
 
 By default, simulations use a single worker thread. Each batch is split into chunks processed in
-parallel by `get_num_threads()` workers; change the count with `set_num_threads`:
+parallel by [`get_num_threads()`](@ref get_num_threads) workers; change the count with
+[`set_num_threads`](@ref). Both are public but not exported, since `BLAS`, `FFTW` and others define
+functions with the same names:
 
 ```julia
+using SpeckleSimulator: set_num_threads
+
 set_num_threads(16)       # use 16 workers from now on
 set_num_threads(nothing)  # use half of Threads.nthreads()
 

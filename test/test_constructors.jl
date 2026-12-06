@@ -158,16 +158,16 @@ using Unitful
     end
 
     @testset "num_workers" begin
-        @test get_num_threads() == 1
-        set_num_threads(nothing)
-        @test get_num_threads() == max(Threads.nthreads() ÷ 2, 1)
-        set_num_threads(3)
-        @test get_num_threads() == 3
-        set_num_threads(1) do
-            @test get_num_threads() == 1
+        @test SpeckleSimulator.get_num_threads() == 1
+        SpeckleSimulator.set_num_threads(nothing)
+        @test SpeckleSimulator.get_num_threads() == max(Threads.nthreads() ÷ 2, 1)
+        SpeckleSimulator.set_num_threads(3)
+        @test SpeckleSimulator.get_num_threads() == 3
+        SpeckleSimulator.set_num_threads(1) do
+            @test SpeckleSimulator.get_num_threads() == 1
         end
-        set_num_threads(nothing) do
-            @test get_num_threads() == max(Threads.nthreads() ÷ 2, 1)
+        SpeckleSimulator.set_num_threads(nothing) do
+            @test SpeckleSimulator.get_num_threads() == max(Threads.nthreads() ÷ 2, 1)
         end
     end
 

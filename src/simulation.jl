@@ -49,13 +49,13 @@ struct SimulationBuffers{PB,
     images::OutT
 end
 SimulationBuffers(pb) =
-    SimulationBuffers(pb, allocate_output(pb), nothing, nothing, nothing, nothing)
+    SimulationBuffers(pb, similar_batch(pb), nothing, nothing, nothing, nothing)
 function SimulationBuffers(::Type{T}, atm_spec::AtmosphereSpec, img_spec::ImagingSpec; batch::Int=1, deviceadapter=identity) where {T}
     full_size = padded_plate_size(plate_size(img_spec), long_exp_offsets(atm_spec, img_spec))
     pb = _phase_sampler(atm_spec, full_size, img_spec.grid_step, batch, deviceadapter)
     img_plan = adapt(deviceadapter, ImagingPlan(atm_spec, img_spec))
     ob = OpticalBuffers(img_plan; batch)
-    SimulationBuffers(pb, allocate_output(pb), ob, img_plan, allocate_output(ob), allocate_output(T, ob))
+    SimulationBuffers(pb, similar_batch(pb), ob, img_plan, similar_batch(ob), similar_batch(T, ob))
 end
 batch_length(sb::SimulationBuffers) = batch_length(sb.phase_buffers)
 
@@ -73,7 +73,7 @@ function simulation_run!!(img_bd::BufferedDataset, phs_bd::BufferedDataset,
             write_batch!(img_bd, j, sb.images)
         end
         write_batch!(phs_bd, j, sb.phases)
-        @logprogress max(j * batch / n, 1.0)
+        @logprogress min(j * batch / n, 1.0)
     end
 end
 
@@ -115,7 +115,7 @@ Simulate `n` phase screens using the provided atmosphere specification and write
 the results to an HDF5 file.
 
 Harding interpolation of the batch is parallelised over `get_num_threads()` workers; change the
-count with `set_num_threads`.
+count with `SpeckleSimulator.set_num_threads`.
 
 # Arguments
 - `atm_spec`: an `AtmosphereSpec` used to produce phase screens.
@@ -134,7 +134,7 @@ count with `set_num_threads`.
 - `deviceadapter`: adapter for device-backed arrays. To use GPU arrays, pass e.g. `CUDA.CuArray`
     (requires CUDA.jl).
 """
-function simulate_phases(atm_spec::AtmosphereSpec, plate_size, d=nothing::Maybe{Number}; n::Int,
+function simulate_phases(atm_spec::AtmosphereSpec, plate_size, d::Maybe{Number}=nothing; n::Int,
         grid_step::Maybe{Number}=nothing, batch::Int=DEFAULT_BATCH, file=nothing,
         deviceadapter=identity)
     batch = min(batch, n)
@@ -151,8 +151,8 @@ Simulate `n` images using the provided imaging and atmosphere specifications and
 the results to an HDF5 file.
 
 Each batch is split across `get_num_threads()` workers (one by default); change the count with
-`set_num_threads`. Phase screens are drawn on a plate padded so that the wind shift over the
-exposure fits.
+`SpeckleSimulator.set_num_threads`. Phase screens are drawn on a plate padded so that the wind
+shift over the exposure fits.
 
 # Arguments
 - `T`: output image numeric type; if not provided, defaults to `Int` for finite-photon

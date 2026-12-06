@@ -22,15 +22,58 @@ let DEFAULT_WORKERS = Threads.Atomic{Int}(1), SCOPED_WORKERS = ScopedValue(0)
         set_num_threads(f, max(Threads.nthreads() ÷ 2, 1))
 end
 
+@doc """
+    SpeckleSimulator.get_num_threads()
+
+Return the number of workers used to split a batch: the scoped value set by
+`set_num_threads(f, n)` if inside such a block, otherwise the global setting (default `1`).
+
+Read when [`OpticalBuffers`](@ref) and [`HardingInterpolator`](@ref) are constructed, so changing it
+does not affect existing buffers. Public, but not exported to avoid clashing with
+`BLAS.get_num_threads`, `FFTW.get_num_threads` etc.
+""" get_num_threads
+
+@doc """
+    SpeckleSimulator.set_num_threads(n)
+    SpeckleSimulator.set_num_threads(f, n)
+
+Set the number of workers used to split a batch (see [`get_num_threads`](@ref)).
+
+# Arguments
+- `n`: a positive worker count, or `nothing` for half of `Threads.nthreads()` (at least `1`).
+- `f`: a zero-argument function; with it, `n` applies only while `f()` runs (via a `ScopedValue`)
+  and the result of `f()` is returned.
+
+Public, but not exported to avoid clashing with `BLAS.set_num_threads`, `FFTW.set_num_threads` etc.
+""" set_num_threads
+
 _device_eigen(::AbstractArray) = false
 device_eigen(adapter) = _device_eigen(adapt(adapter, zeros(Float32, 1, 1)))
 
 # storage_array(x) returns an array whose storage type the outputs allocated for `x` follow.
-# Anything passed to `allocate_output` must define `storage_array`, `plate_size` and `batch_length`.
+# Anything passed to `similar_batch` must define `storage_array`, `plate_size` and `batch_length`.
 function storage_array end
 
-allocate_output(::Type{T}, x, sz::Tuple=plate_size(x)) where T = similar(storage_array(x), T, (sz..., batch_length(x)))
-allocate_output(x, sz::Tuple=plate_size(x)) = allocate_output(real(eltype(storage_array(x))), x, sz)
+"""
+    similar_batch([T, ]x[, sz])
+
+Allocate an uninitialized `(sz..., batch)` array for the output of `x`, with the storage type
+(CPU or GPU array) of its internal buffers. `batch` is the batch length of `x`.
+
+# Arguments
+- `T`: element type; defaults to the real element type of the buffers of `x`.
+- `x`: a phase sampler ([`InterpolatedPhases`](@ref), [`KarhunenLoeveSampler`](@ref),
+  [`FrozenFlow`](@ref), ...) or an [`OpticalBuffers`](@ref).
+- `sz`: `(nx, ny)` frame size; defaults to the plate size of a sampler, or the image size of an
+  `OpticalBuffers`.
+
+```julia
+pb = InterpolatedPhases(SingleLayer(0.2m), (64, 64), 2m; batch=16)
+phases = samplephases!(similar_batch(pb), pb)
+```
+"""
+similar_batch(::Type{T}, x, sz::Tuple=plate_size(x)) where T = similar(storage_array(x), T, (sz..., batch_length(x)))
+similar_batch(x, sz::Tuple=plate_size(x)) = similar_batch(real(eltype(storage_array(x))), x, sz)
 
 diameter(sz::NTuple{2, Int}) = sz[1] == sz[2] ? sz[1] :
     throw(ArgumentError(lazy"Expected a square grid, got $sz"))

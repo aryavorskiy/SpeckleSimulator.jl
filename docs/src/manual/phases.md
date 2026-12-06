@@ -6,7 +6,8 @@ CurrentModule = SpeckleSimulator
 
 This page describes how phase screens are generated and the low-level building blocks behind
 [`SingleLayer`](@ref) and [`SavedPhases`](@ref). All of them write into caller-owned arrays of shape
-`(nx, ny, batch)` through [`samplephases!`](@ref); [`samplephases`](@ref) allocates the output.
+`(nx, ny, batch)` through [`samplephases!`](@ref); [`similar_batch`](@ref) allocates such an array
+for a sampler, and [`samplephases`](@ref) does both in one call.
 
 ## Kolmogorov statistics
 

@@ -281,7 +281,7 @@ function InterpolatedPhases(spec::SingleLayer, plate_size::NTuple{2,Int}, d::May
     kl = KarhunenLoeveSampler(low_size, covar_host; batch, deviceadapter)
     r₀_px = convert(T, NoUnits(spec.r₀ / grid_step_final))
     nstages(interpolator) == 0 && return InterpolatedPhases(kl, interpolator, nothing, r₀_px^(-5//6))
-    low_array = allocate_output(kl)
+    low_array = similar_batch(kl)
     return InterpolatedPhases(kl, interpolator, low_array, r₀_px^(-5//6))
 end
 

@@ -31,7 +31,10 @@ Modules = [SpeckleSimulator]
 Pages = ["simulation.jl", "io.jl"]
 ```
 
-## Interactive viewer
+## Other
 ```@docs
+similar_batch
+SpeckleSimulator.get_num_threads
+SpeckleSimulator.set_num_threads
 speckle_viewer
 ```

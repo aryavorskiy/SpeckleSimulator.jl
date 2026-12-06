@@ -56,7 +56,7 @@ from `atmosphere.jl`; `simulation.jl` uses both.
 ### Phase generation pipeline
 
 `SingleLayer` → `InterpolatedPhases(spec, plate_size[, d]; grid_step, batch, deviceadapter)` →
-`out = allocate_output(pb)` → `samplephases!(out, pb)` fills `out` with a `(nx, ny, batch)` block of phases.
+`out = similar_batch(pb)` → `samplephases!(out, pb)` fills `out` with a `(nx, ny, batch)` block of phases.
 
 `InterpolatedPhases` does **not** own an output array; the caller allocates it. It groups a
 `KarhunenLoeveSampler`, an optional `HardingInterpolator` with its low-resolution intermediate array,
@@ -64,7 +64,7 @@ and the ``r_0`` scale factor. The sampler and the interpolator are also usable o
 (`samplephases!`, `harding_interpolate!`).
 
 `SavedPhases` does not go through `InterpolatedPhases`: it is replayed by a `SavedPhaseReader`, which has the
-same `allocate_output` / `samplephases!` interface. The internal `_phase_sampler(spec, plate_size,
+same `similar_batch` / `samplephases!` interface. The internal `_phase_sampler(spec, plate_size,
 grid_step, batch, deviceadapter)` picks `InterpolatedPhases` or `SavedPhaseReader` for a spec.
 
 Concrete specs: `SingleLayer` (KL decomposition + optional Harding interpolation),
@@ -81,7 +81,7 @@ apply_truesky!(psf, true_sky, bufs)     # convolve with PointSource / DoubleSyst
 readout!(images, psf, img_spec.readout_spec)
 ```
 
-The caller supplies `psf` and `images` (`allocate_output(bufs)` / `allocate_output(T, bufs)` allocate arrays matching the
+The caller supplies `psf` and `images` (`similar_batch(bufs)` / `similar_batch(T, bufs)` allocate arrays matching the
 buffers). `SimulationBuffers` (in `simulation.jl`, internal) bundles the phase sampler (`InterpolatedPhases`
 or `SavedPhaseReader`), phases block,
 `OpticalBuffers`, plan, `psf` and `images` for the simulation loop; `SimulationBuffers(pb)` is the
@@ -91,7 +91,7 @@ phases-only variant. The phase plate is padded beyond the aperture to fit the wi
 
 The worker count is a global setting in `utils.jl`: `get_num_threads()` (default 1),
 `set_num_threads(n)`, `set_num_threads(f, n)` (scoped), and `set_num_threads(nothing)` (half of
-`Threads.nthreads()`). It is read when `OpticalBuffers` and `HardingInterpolator` are constructed, and each
+`Threads.nthreads()`). Both are `public` but not exported (names clash with `BLAS`/`FFTW`). It is read when `OpticalBuffers` and `HardingInterpolator` are constructed, and each
 splits its batch into per-worker chunks. `OpticalBuffers` handles the single-chunk case, and buffers
 that are already a per-chunk view, by calling the function directly instead of spawning threads
 (`maybethreads`).

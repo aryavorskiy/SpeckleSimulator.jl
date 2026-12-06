@@ -48,7 +48,7 @@ using Random, Unitful
         ts_cont = PointSource()
         @test_throws ArgumentError simulate_images(Int32, ts_cont, atm, img_spec_cont; n=16)
 
-        set_num_threads(1)
+        SpeckleSimulator.set_num_threads(1)
         images_cont = simulate_images(ts_cont, atm, img_spec_cont; n=16, file=nothing).images
         @test eltype(images_cont) == Float64
         @test all(>=(-eps()), images_cont)

@@ -274,7 +274,7 @@ function FrozenFlow(spec::SingleLayer, plate_size::NTuple{2,Int}, d::Maybe{Numbe
     offsets_px = to_first_quadrant([convert.(T, NoUnits.(offset ./ grid_step_final)) for offset in offsets])
     full_size = padded_plate_size(plate_size, offsets_px)
     phase_sampler = InterpolatedPhases(spec, full_size; grid_step=grid_step_final, batch=1, deviceadapter)
-    return FrozenFlow(phase_sampler, allocate_output(phase_sampler), plate_size, offsets_px)
+    return FrozenFlow(phase_sampler, similar_batch(phase_sampler), plate_size, offsets_px)
 end
 plate_size(ff::FrozenFlow) = ff.plate_size
 batch_length(ff::FrozenFlow) = length(ff.offsets)
@@ -305,4 +305,4 @@ Draw a batch of phase screens from the given phase screen sampler.
 
 See [`samplephases!`](@ref).
 """
-samplephases(phs_sampler::AtmosphereSampler) = samplephases!(allocate_output(phs_sampler), phs_sampler)
+samplephases(phs_sampler::AtmosphereSampler) = samplephases!(similar_batch(phs_sampler), phs_sampler)

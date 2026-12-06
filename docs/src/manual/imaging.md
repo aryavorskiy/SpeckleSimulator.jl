@@ -217,8 +217,8 @@ buffer and [`wavefront_to_psf!`](@ref) to propagate it and accumulate the intens
 used directly to model custom optics. The PSFs of the frames add up to a long exposure:
 
 ```@example ao
-psf_open = similar(phases, img_spec.img_size..., 256)
-psf_closed = similar(psf_open)
+psf_open = similar_batch(bufs)
+psf_closed = similar_batch(bufs)
 compute_psf!(psf_open, bufs, plan, phases[:, :, 2:257])
 compute_psf!(psf_closed, bufs, plan, phases_corr)
 long_open = dropdims(sum(psf_open, dims=3), dims=3)

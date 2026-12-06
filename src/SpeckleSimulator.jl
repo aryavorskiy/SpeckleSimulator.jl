@@ -8,7 +8,10 @@ import Unitful: ms, ns, s, μs
 export ms, ns, s, μs
 
 include("utils.jl")
-export get_num_threads, set_num_threads
+export similar_batch
+@static if VERSION >= v"1.11"
+    eval(Expr(:public, :get_num_threads, :set_num_threads))
+end
 include("io.jl")
 export HDF5File
 include("interpolation.jl")
@@ -26,7 +29,7 @@ include("imaging.jl")
 export CircularAperture, DoubleSystem, Exposure, FilterSpec, ImagingSpec, PointSource,
     ReadoutSpec, TrueSkyImage
 # Low-level imaging API
-export ImagingPlan, OpticalBuffers, apply_truesky!, compute_images, compute_images!,
+export ImagingPlan, OpticalBuffers, apply_truesky!,
     compute_psf!, readout!, wavefront_to_psf!, write_wavefront!
 include("simulation.jl")
 export simulate_images, simulate_phases
