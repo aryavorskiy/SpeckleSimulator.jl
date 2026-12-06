@@ -181,7 +181,7 @@ See also: [Filters](@ref), [Optical model](@ref), [Saved phases](@ref).
 
 To simulate long exposures you need non-zero wind velocity on the atmosphere spec and non-zero
 exposure time on the [`ImagingSpec`](@ref). Wind velocity is expressed in the same physical units
-as ``r_0`` and `grid_step` per unit time.
+as ``r_0`` and `grid_step` per unit time; a single number `v` means wind along the x axis, `(v, 0)`.
 
 In this example we combine a variable exposure with the [`SavedPhases`](@ref) atmosphere spec,
 which replays a sequence of phase screens from an array. First, generate a large phase screen with
@@ -191,7 +191,7 @@ padding so that the wind shift fits inside it:
 using SpeckleSimulator, CairoMakie
 # r0 = 0.2 m, aperture d = 2 m represented on 64 pixels → r0 in same units as d
 atm = SingleLayer(0.15m, harding=(; nsteps=:auto))
-phases = simulate_phases(atm, (128, 128); n=1, grid_step=2m/64)
+phases = simulate_phases(atm, (144, 64); n=1, grid_step=2m/64)
 nothing # hide
 ```
 
@@ -201,13 +201,13 @@ The screen is automatically cropped to the 64-pixel aperture grid and shifted by
 [`ImagingSpec`](@ref):
 
 ```@example variable_exposure
-atm_saved = SavedPhases(phases; wind_velocity=(4m/s, 4m/s))   # 5.7 m/s on a 64-px/2-m grid
-ap = CircularAperture((64, 64), 31)
+atm_saved = SavedPhases(phases; wind_velocity=5m/s)   # along x axis
+ap = CircularAperture((64, 64))
 img_spec_base = ImagingSpec(ap, 2m, ReadoutSpec(Inf))
 img_shrt = simulate_images(atm_saved, img_spec_base; n=1).images[:, :, 1]
-img_medi = simulate_images(atm_saved,                      # vt = 5.7 m/s × 0.05 s = 0.28 m shift
+img_medi = simulate_images(atm_saved,                      # vt = 5 m/s × 0.05 s = 0.25 m shift
     ImagingSpec(ap, 2m, ReadoutSpec(Inf); exposure=Exposure(0.05s, 10)); n=1).images[:, :, 1]
-img_long = simulate_images(atm_saved,                      # vt = 5.7 m/s × 0.5 s = 2.8 m shift
+img_long = simulate_images(atm_saved,                      # vt = 5 m/s × 0.5 s = 25 m shift
     ImagingSpec(ap, 2m, ReadoutSpec(Inf); exposure=Exposure(0.5s, 10)); n=1).images[:, :, 1]
 
 heatmap_kws(title) = (;colormap=:jet, colorrange=(0, maximum(img_shrt)), 

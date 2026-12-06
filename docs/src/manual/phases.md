@@ -41,7 +41,8 @@ phases = samplephases(kl)                          # 25×25×4 array
 
 fig = Figure(size=(800, 220))
 for k in 1:4
-    ax, _ = heatmap(fig[1, k], phases[:, :, k]; colormap=:viridis, axis=(; aspect=DataAspect()))
+    ax, _ = heatmap(fig[1, k], phases[:, :, k]; colormap=:viridis, 
+        axis=(; aspect=DataAspect()), colorrange=extrema(phases))
     hidedecorations!(ax)
 end
 fig

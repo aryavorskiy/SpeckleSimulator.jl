@@ -9,14 +9,15 @@ using Unitful
         @test atm.r₀ == 5.0
         @test atm.base_wavelength == 550nm
 
-        atm = SingleLayer(0.5m; base_wavelength=500nm, wind_velocity=(1m/s, 1m/s))
+        atm = SingleLayer(0.5m; base_wavelength=500nm, wind_velocity=1m/s)
         @test atm.r₀ == 0.5m
         @test atm.base_wavelength == 500nm
-        @test atm.wind_velocity == (1m/s, 1m/s)
+        @test atm.wind_velocity == (1m/s, 0m/s)
 
-        atm32 = SingleLayer(Float32, 0.5m)
+        atm32 = SingleLayer(Float32, 0.5m, wind_velocity=(0, 1m/s))
         @test atm32.r₀ isa Quantity{Float32}
         @test unit(atm32.r₀) == m
+        @test atm32.wind_velocity == (0m/s, 1m/s)
 
         # Test Harding interpolation
         hi = HardingInterpolator((64, 64); batch=4, nsteps=:auto)

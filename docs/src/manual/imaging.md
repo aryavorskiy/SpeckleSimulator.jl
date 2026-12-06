@@ -110,7 +110,10 @@ fig = Figure(size=(900, 600))
 for (i, (ts, t)) in enumerate(zip(models, titles))
     sky = apply_truesky!(copy(point), ts)
     img = apply_truesky!(copy(psf), ts)
-    ax_s, _ = heatmap(fig[1, i], sky[33:96, 33:96, 1]; colormap=:jet, axis=(; aspect=DataAspect(), title=t))
+    sky_crop = sky[33:96, 33:96, 1]
+    ax_s, _ = heatmap(fig[1, i], sky_crop; colormap=:jet, lowclip=:white,
+        colorrange=(1e-6 * maximum(sky_crop), maximum(sky_crop)),
+        axis=(; aspect=DataAspect(), title=t, backgroundcolor=:white, xgridvisible=false, ygridvisible=false))
     ax_i, _ = heatmap(fig[2, i], img[33:96, 33:96, 1]; colormap=:jet, axis=(; aspect=DataAspect()))
     hidedecorations!.((ax_s, ax_i))
 end

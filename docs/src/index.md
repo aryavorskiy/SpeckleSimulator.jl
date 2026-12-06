@@ -34,7 +34,7 @@ using SpeckleSimulator, CairoMakie, MakieBake
 CairoMakie.activate!(px_per_unit=1)
 
 phases = simulate_phases(SingleLayer(10cm), (720, 48); n=1, grid_step=2m / 48)
-atm = SavedPhases(phases; wind_velocity=(20.0, 0.0) .* (m/s))
+atm = SavedPhases(phases; wind_velocity=20m/s)
 params = Observable((wavelength_nm=550, bandwidth_nm=0, exposure_ms=0))
 image = @lift begin
     filter = FilterSpec($params.wavelength_nm * nm; bandwidth=$params.bandwidth_nm * nm)

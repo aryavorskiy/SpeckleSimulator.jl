@@ -130,6 +130,16 @@ elseif error
     throw(ArgumentError("Physical aperture diameter `d` or `grid_step` must be defined"))
 end
 
+to_wind_vel(tup::NTuple{2}) = tup
+to_wind_vel(v::Number) = (v, zero(v))
+to_wind_vel((vx, vy)::Tuple{<:Any,<:Any}) = if iszero(vx)
+    (zero(vy), vy)
+elseif iszero(vy)
+    (vx, zero(vx))
+else
+    promote(vx, vy)
+end
+
 """
     SingleLayer([T, ]r0[; base_wavelength, wind_velocity, harding])
 
@@ -144,9 +154,8 @@ An `AtmosphereSpec` that produces independent (uncorrelated) phase frames for ea
 - `base_wavelength`: reference wavelength used to scale phase screens when a multi-wavelength
   `FilterSpec` is used in length units (default 550 nm). A plain number is assumed to be
   nanometers.
-- `wind_velocity`: two-component `(vx, vy)` wind velocity used for long-exposure offsets in
-  imaging simulations in velocity units (default `(0, 0)`). A plain number is assumed to be
-  in whatever units `d`/`grid_step` and `exposure` use.
+- `wind_velocity`: wind velocity used for long-exposure offsets in imaging simulations. Either a
+  two-component `(vx, vy)` tuple or a single number `v`, which is the same as `(v, 0)`. Defaults to `0`.
 - `harding`: keyword arguments passed to [`HardingInterpolator`](@ref) for optional multi-pass
   interpolation of low-resolution phase screens. Defaults to `nsteps=:auto` and `size_heuristics=1024`.
 """
@@ -158,7 +167,7 @@ struct SingleLayer{T<:Number,T2<:Number,T3<:Number,KT} <: AtmosphereSpec{T}
 end
 function SingleLayer(r0::Number; base_wavelength=DEFAULT_WAVELEN, wind_velocity=(0, 0), harding=(;))
     wl = _as_wavelength(base_wavelength)
-    SingleLayer(float(r0), convert_numtype(numtype(float(r0)), wl), wind_velocity, harding)
+    SingleLayer(float(r0), convert_numtype(numtype(float(r0)), wl), to_wind_vel(wind_velocity), harding)
 end
 SingleLayer(::Type{T}, r0::Number; kw...) where T = SingleLayer(convert_numtype(T, r0); kw...)
 
@@ -180,8 +189,8 @@ available, an error is thrown, there is no guarantee what is in the tail of the 
 # Keyword Arguments
 - `base_wavelength`: reference wavelength used to scale phase screens when a multi-wavelength
   `FilterSpec` is used. A Unitful length; a plain number is assumed to be nanometers (default 550 nm).
-- `wind_velocity`: two-component `(vx, vy)` wind velocity used for long-exposure offsets in
-  imaging simulations (default `(0, 0)`).
+- `wind_velocity`: wind velocity used for long-exposure offsets in imaging simulations. Either a
+  two-component `(vx, vy)` tuple or a single number `v`, which is the same as `(v, 0)`. Defaults to `0`.
 - `grid_step`: physical size of one aperture pixel. Overrides the
   value derived from `d` when provided.
 """
@@ -190,16 +199,17 @@ struct SavedPhases{T<:Real,D,WT,WL,GT} <: AtmosphereSpec{T}
     wind_velocity::NTuple{2,WT}
     base_wavelength::WL
     grid_step::GT
+    SavedPhases{T}(dataset::D, wind_velocity::NTuple{2,WT},
+        base_wavelength::WL, grid_step::GT) where {T,D,WT,WL,GT} =
+            new{T,D,WT,WL,GT}(dataset, wind_velocity, base_wavelength, grid_step)
 end
 function SavedPhases(dataset, d::Maybe{Number}=nothing;
-        wind_velocity::NTuple{2,<:Number}=(0, 0), base_wavelength=DEFAULT_WAVELEN,
+        wind_velocity=(0, 0), base_wavelength=DEFAULT_WAVELEN,
         grid_step=nothing)
     T = eltype(dataset)
-    WT = typeof(wind_velocity[1])
     base_wl = _as_wavelength(base_wavelength)
     grid_step_final = _resolve_grid_step(d, grid_step, dataset, false)
-    return SavedPhases{T,typeof(dataset),WT,typeof(base_wl),typeof(grid_step_final)}(
-        dataset, wind_velocity, base_wl, grid_step_final)
+    return SavedPhases{T}(dataset, to_wind_vel(wind_velocity), base_wl, grid_step_final)
 end
 
 """

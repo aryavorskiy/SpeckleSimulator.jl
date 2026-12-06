@@ -79,7 +79,7 @@ length and time units (`m`, `cm`, `mm`, `μm`, `nm`, `s`, `ms`, `μs`, `ns`) and
 string macro are re-exported, so you can attach units directly:
 
 ```julia
-atm = SingleLayer(0.15m; base_wavelength=550nm, wind_velocity=(4m/s, 4m/s))
+atm = SingleLayer(0.15m; base_wavelength=550nm, wind_velocity=4m/s)
 img_spec = ImagingSpec(CircularAperture((64, 64)), 2m, ReadoutSpec(1e7, 200);
     filter=FilterSpec(550nm; bandwidth=40nm), exposure=Exposure(0.5s, 10))
 ```
