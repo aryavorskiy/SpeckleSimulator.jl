@@ -88,12 +88,12 @@ Read out `(nx, ny)` windows of a 2D `plate` at the given `offsets` and write the
   are non-integer, bilinear interpolation is used.
 - `α` and `β`: optional scaling factors (default `true` and `false`, i. e. overwrite `batch`).
 """
-function read_windows!(batch::AbstractArray, plate::AbstractMatrix, offsets::AbstractVector{<:NTuple{2}},
+function read_windows!(batch::AbstractArray, plate::AbstractArray, offsets::AbstractVector{<:NTuple{2}},
         α=true, β=false)
     ix, iy, ib = axes(batch)
     length(ib) == length(offsets) ||
         throw(DimensionMismatch(lazy"batch has $(length(ib)) frames, but $(length(offsets)) offsets were given"))
-    check_offsets((ix, iy), axes(plate), offsets)
+    check_offsets((ix, iy), axes(plate)[1:2], offsets)
     for j in ib
         interp = BilinearShift(batch, offsets[j])
         @views bilinear_interpolate!(batch[ix, iy, j], plate, interp, α, β)
@@ -106,5 +106,5 @@ end
 
 Allocate a `(sz..., length(offsets))` array like `plate` and fill it with [`read_windows!`](@ref).
 """
-read_windows(sz::NTuple{2,Int}, plate::AbstractMatrix, offsets::AbstractVector{<:NTuple{2}}) =
+read_windows(sz::NTuple{2,Int}, plate::AbstractArray, offsets::AbstractVector{<:NTuple{2}}) =
     read_windows!(similar(plate, sz..., length(offsets)), plate, offsets)

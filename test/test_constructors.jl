@@ -134,17 +134,31 @@ using Unitful
         ex = Exposure(2.0, 5)
         @test ex.exptime == 2.0
         @test ex.nsteps == 5
+        @test ex.frametime === nothing
         @test ex.round_offsets == false
 
         ex_round = Exposure(2.0, 5; round_offsets=true)
         @test ex_round.round_offsets == true
 
-        # nsteps forced to 1 when exptime is zero
-        ex_zero = Exposure(0.0, 10)
-        @test ex_zero.nsteps == 1
+        # nsteps forced to 1 for a short exposure
+        @test Exposure(0.0, 10).nsteps == 1
+        @test Exposure().exptime === nothing
+        @test Exposure().nsteps == 1
 
-        # Warning for nsteps=1 with non-zero exptime
-        @test_warn "Ignoring non-zero exposure time" Exposure(1.0, 1)
+        # Frame time
+        @test Exposure(; frametime=4ms).frametime == 4ms
+        @test Exposure(; framerate=250u"Hz").frametime ≈ 4ms
+        @test Exposure(; framerate=4).frametime == 0.25
+        @test Exposure(4ms; frametime=4ms).nsteps == 5
+        @test_throws ArgumentError Exposure(5ms; frametime=4ms)
+        @test_throws ArgumentError Exposure(0.5; framerate=4)
+        @test_throws ArgumentError Exposure(; frametime=4ms, framerate=250u"Hz")
+
+        # Short exposure and frame time are known from the type
+        @test Exposure() isa Exposure{Nothing,Nothing}
+        @test Exposure(1.0; frametime=2.0) isa Exposure{Float64,Float64}
+        ap = CircularAperture((16, 16))
+        @test ImagingSpec(ap, 16; exposure=Exposure(; frametime=1)).exposure isa Exposure{Nothing,Int}
     end
 
     @testset "CircularAperture" begin
@@ -214,5 +228,17 @@ using Unitful
         img_spec3 = ImagingSpec(ap, 16, ReadoutSpec(1e6, 100); exposure=Exposure(0, 10))
         img_plan4 = ImagingPlan(atm2, img_spec3)
         @test img_plan4.offsets == [(0, 0)]
+
+        # Offsets span the exposure in pixels: wind 10 px/s for 0.1 s
+        @test all(img_plan3.offsets[end] .- img_plan3.offsets[1] .≈ (1.0, 0.5))
+
+        # Frame time does not change the exposure offsets
+        img_spec4 = ImagingSpec(ap, 16, ReadoutSpec(1e6, 100); exposure=Exposure(0.1, 10; frametime=1))
+        @test ImagingPlan(atm2, img_spec4).offsets == img_plan3.offsets
+
+        img_spec5 = ImagingSpec(ap, 16, ReadoutSpec(1e6, 100); exposure=Exposure(0.1, 10; round_offsets=true))
+        offsets5 = ImagingPlan(atm2, img_spec5).offsets
+        @test all(o -> all(isinteger, o), offsets5)
+        @test offsets5 == [round.(o) for o in img_plan3.offsets]
     end
 end

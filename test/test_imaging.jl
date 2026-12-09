@@ -130,4 +130,45 @@ using Random, Unitful
         img_spec_bad = ImagingSpec(ap, 2.0u"m", ReadoutSpec(Inf); exposure=Exposure(3.0u"m", 5))
         @test_throws Unitful.DimensionError simulate_images(atm1, img_spec_bad; n=4, file=nothing)
     end
+
+    @testset "Frozen flow" begin
+        atm_ff = SingleLayer(4; wind_velocity=(1, 0))
+        img_spec = ImagingSpec(ap, 16; exposure=Exposure(; frametime=1))
+
+        # The sampler is chosen by the exposure type
+        @test SpeckleSimulator.SimulationBuffers(Float64, atm_ff, img_spec; batch=4).phase_buffers isa FrozenFlow
+        @test SpeckleSimulator.SimulationBuffers(Float64, atm_ff, ImagingSpec(ap, 16); batch=4).phase_buffers isa
+            InterpolatedPhases
+        sb_types = Base.return_types(SpeckleSimulator.SimulationBuffers, (Type{Float64}, typeof(atm_ff), typeof(img_spec)))
+        @test all(t -> fieldtype(t, :phase_buffers) <: FrozenFlow, Base.uniontypes(only(sb_types)))
+
+        # 1 px per frame, correlated only within a batch
+        res = simulate_images(atm_ff, img_spec; n=12, batch=6)
+        @test size(res.phases) == (16, 16, 12)
+        @test size(res.images) == (32, 32, 12)
+        @test all(res.phases[1:end-1, :, k+1] ≈ res.phases[2:end, :, k] for k in (1:5) ∪ (7:11))
+        @test !(res.phases[1:end-1, :, 7] ≈ res.phases[2:end, :, 6])
+        @test vec(sum(res.images, dims=(1, 2))) ≈ ones(12) rtol=0.01
+
+        # Same images from the saved phases
+        res_saved = simulate_images(SavedPhases(res.phases; wind_velocity=(1, 0)), img_spec; n=12, batch=6)
+        @test res_saved.images ≈ res.images
+
+        # Long exposure with a frame time, in physical units: 1 px over the exposure, 2 px per frame
+        img_spec_long = ImagingSpec(ap, 2m; exposure=Exposure(20ms, 3; frametime=40ms))
+        res_long = simulate_images(SingleLayer(0.5m; wind_velocity=6.25m/s), img_spec_long; n=4)
+        @test size(res_long.phases) == (17, 16, 4)
+        @test all(res_long.phases[1:end-2, :, k+1] ≈ res_long.phases[3:end, :, k] for k in 1:3)
+        @test vec(sum(res_long.images, dims=(1, 2))) ≈ ones(4) rtol=0.01
+
+        # Zero wind: identical frames within a batch
+        res_static = simulate_images(SingleLayer(0.5m), img_spec_long; n=4)
+        @test size(res_static.phases) == (16, 16, 4)
+        @test all(res_static.images[:, :, k] ≈ res_static.images[:, :, 1] for k in 2:4)
+
+        SpeckleSimulator.set_num_threads(2) do
+            res_mt = simulate_images(atm_ff, img_spec; n=8, batch=8)
+            @test all(res_mt.phases[1:end-1, :, k+1] ≈ res_mt.phases[2:end, :, k] for k in 1:7)
+        end
+    end
 end

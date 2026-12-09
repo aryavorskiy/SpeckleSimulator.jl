@@ -66,6 +66,51 @@
         rm(tmpfile, force=true)
     end
 
+    @testset "Frozen flow" begin
+        atm = SingleLayer(4.0)
+        ff = FrozenFlow(atm, (16, 16); grid_step=1, offsets=[(k, 0) for k in 0:3])
+        @test SpeckleSimulator.plate_size(ff) == (16, 16)
+        @test size(ff.plate)[1:2] == (19, 16)
+        phases = samplephases(ff)
+        @test size(phases) == (16, 16, 4)
+        phases2 = read_windows((16, 16), ff.plate, [(k, 0) for k in 0:3])
+        @test phases ≈ phases2
+
+        # Only relative offsets matter
+        ff_neg = FrozenFlow(atm, (16, 16); grid_step=1, offsets=[(0, -k) for k in 0:2])
+        @test size(ff_neg.plate)[1:2] == (16, 18)
+        phases_neg = samplephases(ff_neg)
+        @test all(phases_neg[:, 2:end, k+1] ≈ phases_neg[:, 1:end-1, k] for k in 1:2)
+
+        # Half-pixel offsets are interpolated bilinearly
+        phases_half = samplephases(FrozenFlow(atm, (16, 16); grid_step=1, offsets=[(0, 0), (0.5, 0)]))
+        @test phases_half[1:end-1, :, 2] ≈ (phases_half[1:end-1, :, 1] .+ phases_half[2:end, :, 1]) ./ 2
+
+        @test_throws ArgumentError FrozenFlow(atm, (16, 16); grid_step=1, offsets=NTuple{2,Int}[])
+    end
+
+    @testset "Frozen flow phase screens" begin
+        atm = SingleLayer(4.0; wind_velocity=(1, 0))
+        phases = simulate_phases(atm, (16, 16); grid_step=1, n=8, batch=4, exposure=Exposure(; frametime=2))
+        @test size(phases) == (16, 16, 8)
+        for k in [1:3; 5:7]
+            @test phases[1:end-2, :, k+1] ≈ phases[3:end, :, k]
+        end
+        @test phases[1:end-2, :, 5] ≉ phases[3:end, :, 4]
+
+        # Zero wind: a static screen within a batch
+        phases_static = simulate_phases(SingleLayer(4.0), (16, 16); grid_step=1, n=6, batch=3,
+            exposure=Exposure(; frametime=1))
+        @test phases_static[:, :, 1] ≈ phases_static[:, :, 3]
+        @test !(phases_static[:, :, 3] ≈ phases_static[:, :, 4])
+
+        # Rounded offsets: 0.4 px per frame
+        phases_round = simulate_phases(SingleLayer(4.0; wind_velocity=(0.4, 0)), (16, 16); grid_step=1, n=3,
+            exposure=Exposure(; frametime=1, round_offsets=true))
+        @test phases_round[:, :, 1] ≈ phases_round[:, :, 2]
+        @test phases_round[1:end-1, :, 3] ≈ phases_round[2:end, :, 2]
+    end
+
     @testset "Phase statistics" begin
         # Generate phase screens and check basic statistics
         atm1 = SingleLayer(Float32, 20cm, harding=(; nsteps=2))
