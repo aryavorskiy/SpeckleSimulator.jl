@@ -143,7 +143,8 @@ end
 """
     SingleLayer([T, ]r0[; base_wavelength, wind_velocity, harding])
 
-An `AtmosphereSpec` that produces independent (uncorrelated) phase frames for each timestep.
+An `AtmosphereSpec` for a single turbulent layer. Frames are independent (uncorrelated), unless the
+[`Exposure`](@ref) of the imaging setup has a frame time; then they follow the frozen-flow model.
 
 # Arguments
 - `T`: the number type for phase screens (default `Float64`).
@@ -154,8 +155,9 @@ An `AtmosphereSpec` that produces independent (uncorrelated) phase frames for ea
 - `base_wavelength`: reference wavelength used to scale phase screens when a multi-wavelength
   `FilterSpec` is used in length units (default 550 nm). A plain number is assumed to be
   nanometers.
-- `wind_velocity`: wind velocity used for long-exposure offsets in imaging simulations. Either a
-  two-component `(vx, vy)` tuple or a single number `v`, which is the same as `(v, 0)`. Defaults to `0`.
+- `wind_velocity`: wind velocity used for long-exposure offsets in imaging simulations and for
+  frozen flow between frames (see [`Exposure`](@ref)). Either a two-component `(vx, vy)` tuple or a
+  single number `v`, which is the same as `(v, 0)`. Defaults to `0`.
 - `harding`: keyword arguments passed to [`HardingInterpolator`](@ref) for optional multi-pass
   interpolation of low-resolution phase screens. Defaults to `nsteps=:auto` and `size_heuristics=1024`.
 """

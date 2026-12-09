@@ -157,6 +157,9 @@ within one [`samplephases!`](@ref) call are correlated, and every call draws a n
 plate. The [low-level pipeline example](@ref "Low-level pipeline") uses it to model adaptive
 optics.
 
+To enable frozen flow, set the wind velocity in the [`SingleLayer`](@ref) and the frame time in the [`Exposure`](@ref) constructor. Frames are then correlated within each batch of the simulation, so
+choose `batch` at least as long as the sequences you need.
+
 ## Saved phases
 
 [`SavedPhases`](@ref) replays phase screens from a 3D array or an HDF5 dataset, frame by frame. Each

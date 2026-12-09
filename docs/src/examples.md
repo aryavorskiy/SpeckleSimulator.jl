@@ -226,18 +226,17 @@ See also: [Exposure](@ref), [Saved phases](@ref).
 ## Wind-driven speckle evolution
 
 Under the frozen-flow hypothesis the wind carries the phase screen across the aperture, and the
-speckle pattern evolves with it. To animate this, draw a sequence of shifted frames with
-[`FrozenFlow`](@ref) and replay them with [`SavedPhases`](@ref):
+speckle pattern evolves with it. To animate this, give the [`Exposure`](@ref) a frame rate: the
+frames of one batch are then windows of a single phase screen, shifted by the wind between frames
+(see [`FrozenFlow`](@ref)):
 
 ```@example wind
 using SpeckleSimulator, CairoMakie
 
-atm = SingleLayer(0.1m)
-ff = FrozenFlow(atm, (64, 64), 1m; offsets=[(k * 1m / 64, 0m) for k in 0:127])   # 1px per frame
-frames = samplephases(ff)
+atm = SingleLayer(0.1m; wind_velocity=10m/s)
 aperture = CircularAperture((64, 64))
-img_spec = ImagingSpec(aperture, 1m)
-images = simulate_images(SavedPhases(frames), img_spec; n=128, savephases=false).images
+img_spec = ImagingSpec(aperture, 1m; exposure=Exposure(; framerate=640u"Hz"))   # 1px per frame
+frames, images = simulate_images(atm, img_spec; n=128, batch=128)
 nothing # hide
 ```
 
@@ -260,7 +259,7 @@ nothing # hide
 
 ![Speckle evolution](wind.gif)
 
-See also: [`FrozenFlow`](@ref), [Saved phases](@ref), [Exposure](@ref).
+See also: [`FrozenFlow`](@ref), [Frozen flow](@ref), [Exposure](@ref).
 
 ## HDF5 Output
 

@@ -87,6 +87,14 @@ Wind velocity is set on the atmosphere spec and is interpreted in the same lengt
 ``r_0`` per unit time; the exposure time of [`Exposure`](@ref) uses the matching time units. The phase
 plate is padded beyond the aperture so the shifted screen still covers it.
 
+By default every frame sees an independent phase screen. Setting the frame time (or frame rate) of
+the [`Exposure`](@ref) makes consecutive frames follow the frozen-flow model too: frame ``k`` is
+shifted by ``v\,k\,\Delta t`` on a common screen, see [Frozen flow](@ref). Note that the frozen flow is uninterrupted only within one batch.
+
+```julia
+exposure = Exposure(2ms, 5; framerate=250u"Hz")   # 2 ms exposures every 4 ms
+```
+
 ## True-sky models
 
 The PSF is convolved with the true-sky brightness:

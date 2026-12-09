@@ -119,31 +119,51 @@ function readout!(dst::AbstractArray{T}, img::AbstractArray, pc::ReadoutSpec{FT}
     end
 end
 
-struct Exposure{ET<:Number}
+struct Exposure{ET<:Maybe{Number},FT<:Maybe{Number}}
     exptime::ET
     nsteps::Int
+    frametime::FT
     round_offsets::Bool
 end
 """
-    Exposure(exptime[, nsteps][; round_offsets])
+    Exposure([exptime[, nsteps]][; frametime, framerate, round_offsets])
 
-A struct that encapsulates the exposure time and related parameters for long-exposure simulations.
-The exposure is simulated by averaging `nsteps` short exposures with appropriate offsets of the wavefront.
+Timing of the detector: the exposure time of one frame and the time between consecutive frames.
+
+A long exposure is simulated by averaging `nsteps` short exposures with appropriate offsets of the
+wavefront. When `frametime` (or `framerate`) is given, consecutive frames follow the frozen-flow
+model: they are windows of one phase screen shifted by `wind_velocity * frametime` (see
+[`FrozenFlow`](@ref)). Otherwise every frame has an independent phase screen.
 
 # Arguments
-- `exptime`: total exposure time. Shares the same time units as the wind velocity in the atmosphere specification.
-- `nsteps`: number of steps to simulate for long exposures (default 5).
+- `exptime`: total exposure time. Shares the same time units as the wind velocity in the atmosphere
+  specification. `nothing` (default) or zero means a short exposure.
+- `nsteps`: number of steps to simulate for long exposures (default 5). Ignored for short exposures.
+
+# Keyword Arguments
+- `frametime`: time between the starts of consecutive frames, not shorter than `exptime`.
+  Defaults to `nothing`, i. e. independent frames. Overrides `framerate`.
+- `framerate`: alternative to `frametime`, which is then `1 / framerate`.
 - `round_offsets`: whether to round the exposure offsets to integers (default false). When true,
   the phase screens are sampled at integer pixel offsets, which can reduce interpolation artifacts.
+
+!!! note
+    Frames are only correlated within one batch (see the `batch` keyword of [`simulate_images`](@ref)):
+    each batch draws a new phase screen.
 """
-function Exposure(exptime, nsteps=5; round_offsets=false)
-    nsteps == 1 && !iszero(exptime) &&
-        @warn "Ignoring non-zero exposure time for single-step exposure."
-    if iszero(exptime)
+function Exposure(exptime::Maybe{Number}=nothing, nsteps::Int=5; frametime::Maybe{Number}=nothing,
+        framerate::Maybe{Number}=nothing, round_offsets::Bool=false)
+    ft = _frametime(frametime, framerate)
+    ft isa Number && exptime isa Number && exptime > ft &&
+        throw(ArgumentError(lazy"Exposure time $exptime is longer than the frame time $ft"))
+    if exptime === nothing || iszero(exptime)
         nsteps = 1
     end
-    Exposure(exptime, nsteps, round_offsets)
+    return Exposure(exptime, nsteps, ft, round_offsets)
 end
+_frametime(frametime, ::Nothing) = frametime
+_frametime(::Nothing, framerate::Number) = inv(framerate)
+_frametime(::Number, ::Number) = throw(ArgumentError("Only one of `frametime` and `framerate` can be given"))
 
 abstract type TrueSky end
 
@@ -201,12 +221,12 @@ If `img_size` does not match the aperture’s Nyquist grid, the aperture is zero
 
 Build it with the `ImagingSpec(aperture, d, ...)` constructor.
 """
-struct ImagingSpec{T, T2, AT<:AbstractMatrix{T}, FST<:FilterSpec}
+struct ImagingSpec{T, T2, AT<:AbstractMatrix{T}, FST<:FilterSpec, ET<:Exposure}
     aperture::AT
     grid_step::T2
     readout_spec::ReadoutSpec{T}
     filter_spec::FST
-    exposure::Exposure
+    exposure::ET
     img_size::NTuple{2,Int}
     function ImagingSpec(
         aperture::AbstractMatrix{T},
@@ -215,7 +235,7 @@ struct ImagingSpec{T, T2, AT<:AbstractMatrix{T}, FST<:FilterSpec}
         filter_spec::FilterSpecType{T},
         exposure::Exposure,
         img_size::NTuple{2,Int}) where {T<:Real}
-        new{T, typeof(grid_step), typeof(aperture), typeof(filter_spec)}(
+        new{T, typeof(grid_step), typeof(aperture), typeof(filter_spec), typeof(exposure)}(
             aperture, grid_step, readout_spec, filter_spec, exposure, img_size)
     end
 end
@@ -237,8 +257,9 @@ Create an imaging system specification.
 # Keyword Arguments
 - `filter`: `FilterSpec` describing sampled wavelengths and their relative intensities.
   Defaults to a monochromatic filter at 550 nm.
-- `exposure`: a number or an [`Exposure`](@ref) instance describing the exposure time and number of
-  steps for long exposures. Defaults to zero exposure time (i.e. short exposure).
+- `exposure`: a number (the exposure time) or an [`Exposure`](@ref) instance describing the exposure
+  time, the number of steps for long exposures and the frame time. Defaults to zero exposure time
+  (i.e. short exposure) and independent frames.
 - `nyquist_oversample`: multiplicative factor applied to the default Nyquist image size (`2 * size(aperture)`).
   Defaults to 1. Ignored if `img_size` is provided.
 - `img_size`: explicit output image size `(nx, ny)`. If not provided, computed from aperture size
@@ -289,17 +310,19 @@ struct ImagingPlan{ST<:ImagingSpec, WT, OT, CT, FT<:Real}
     channels::Vector{CT}
     psf_norm::FT
 end
-function long_exp_offsets(atm_spec::AtmosphereSpec, img_spec::ImagingSpec)
-    n = img_spec.exposure.nsteps
-    if n == 1 || iszero(img_spec.exposure.exptime) || all(iszero, atm_spec.wind_velocity)
-        offset_list = [ustrip.(atm_spec.wind_velocity .* img_spec.exposure.exptime .* 0)]
+function phase_offsets(wind_px::NTuple{2,<:Number}, dt::Maybe{Number}, n::Int, round_offsets::Bool=true)
+    if isnothing(dt) || n == 1 || iszero(dt) || all(iszero, wind_px)
+        offset_list = [ustrip.(wind_px)]
     else
-        offset_list = [NoUnits.(atm_spec.wind_velocity .* (img_spec.exposure.exptime * j / (n - 1) / img_spec.grid_step)) for j in 0:n-1]
+        offset_list = [NoUnits.(wind_px .* (dt * j / (n - 1))) for j in 0:n-1]
     end
-    return to_first_quadrant(offset_list)
+    n_offset_list = to_first_quadrant(offset_list)
+    return round_offsets ? [round.(o) for o in n_offset_list] : n_offset_list
 end
+exposure_offsets(atm::AtmosphereSpec, img_spec::ImagingSpec) = phase_offsets(atm.wind_velocity ./ img_spec.grid_step,
+    img_spec.exposure.exptime, img_spec.exposure.nsteps, img_spec.exposure.round_offsets)
 function ImagingPlan(atm_spec::AtmosphereSpec, img_spec::ImagingSpec)
-    offsets = long_exp_offsets(atm_spec, img_spec)
+    offsets = exposure_offsets(atm_spec, img_spec)
     NT = eltype(img_spec.aperture)
     filter = img_spec.filter_spec
     factors = NoUnits.(filter.wavelengths ./ atm_spec.base_wavelength)
