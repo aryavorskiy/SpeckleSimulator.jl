@@ -131,7 +131,7 @@ count with `SpeckleSimulator.set_num_threads`.
 - `plate_size`: the size of the phase screens to simulate.
 - `d`: aperture diameter of the simulated phase screens (in the same units as ``r_0``); `plate_size`
   must be square when it is used. When omitted and no `grid_step` is given, a `SavedPhases` spec uses its
-  own grid step (or `1` if it has none) and any other spec throws. Overriden by `grid_step`.
+  own grid step (or `1` if it has none) and any other spec throws. Overridden by `grid_step`.
 
 # Keyword Arguments
 - `n`: number of phase screens to simulate.

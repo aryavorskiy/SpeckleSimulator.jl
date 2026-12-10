@@ -180,13 +180,14 @@ An `AtmosphereSpec` that reuses phase screens saved in a dataset.
 
 The dataset must match the phase-screen layout written by [`simulate_phases`](@ref) and
 [`simulate_images`](@ref). Frames are read in order; if more frames are requested than
-available, an error is thrown, there is no guarantee what is in the tail of the last batch.
+available, an error is thrown. For the last batch containing the tail of the dataset, no
+error is thrown, but the remaining part of the batch remains uninitialized.
 
 # Arguments
 - `dataset`: a 3D array-like containing phase screens with dimensions `(nx, ny, nframes)`.
   This can be an in-memory array or an HDF5 dataset (e.g. `HDF5.Dataset`).
 - `d`: aperture diameter of the saved phase screens. Optional;
-  when omitted tries to infro from the imaging setup. Overriden by `grid_step`.
+  when omitted tries to infer from the imaging setup. Overridden by `grid_step`.
 
 # Keyword Arguments
 - `base_wavelength`: reference wavelength used to scale phase screens when a multi-wavelength

@@ -142,9 +142,9 @@ model: they are windows of one phase screen shifted by `wind_velocity * frametim
 
 # Keyword Arguments
 - `frametime`: time between the starts of consecutive frames, not shorter than `exptime`.
-  Defaults to `nothing`, i. e. independent frames. Overrides `framerate`.
-- `framerate`: alternative to `frametime`, which is then `1 / framerate`.
-- `round_offsets`: whether to round the exposure offsets to integers (default false). When true,
+  Defaults to `nothing`, i. e. independent frames.
+- `framerate`: alternative to `frametime`, which is then `1 / framerate`. Defining both is an error.
+- `round_offsets`: whether to round the frame offsets to integers (default false). When true,
   the phase screens are sampled at integer pixel offsets, which can reduce interpolation artifacts.
 
 !!! note
@@ -435,19 +435,18 @@ backward_pass!(buf::OpticalBuffers, center::Bool=true) =  maybethreads(buf) do b
 end
 
 """
-    write_wavefront!(pupil, phases[, offsets;][ aperture, phs_factor])
+    write_wavefront!(pupil, phases[, offset;][ aperture, phs_factor])
     write_wavefront!(bufs::OpticalBuffers, phases[, offsets; aperture, phs_factor])
 
 Write the complex pupil field `aperture * exp(im * phase * phs_factor)` into `pupil`, zero-padded to
-the image grid and sampled at the wind `offsets`.
+the image grid and sampled at the wind `offset`.
 
 # Arguments
 - `pupil`: complex output array of size `(nx, ny, batch)`, the pupil plane padded to the image grid.
   Overwritten with the pupil field.
 - `phases`: real array of phase screens in radians, of size `(px, py, batch)`. The batch size must
   match `pupil`. The screens must be large enough to cover the aperture shifted by `offsets`.
-- `offsets`: wind shift in pixels. Either a single `(ox, oy)` tuple, applied to the whole batch, or
-  a vector of such tuples, one per frame of the batch (default `(0, 0)`).
+- `offset`: wind shift in pixels. A `(ox, oy)` tuple, applied to the whole batch (default `(0, 0)`).
 
 # Keyword Arguments
 - `aperture`: aperture mask multiplying the pupil field. If not provided, the whole `phases` grid is used.

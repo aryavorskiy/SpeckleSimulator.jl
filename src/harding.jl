@@ -4,8 +4,8 @@ import Adapt: adapt_storage
 """
     harding_upsample!(to, from[, r₀_px=1; rescale=true])
 
-One pass of Harding interpolation: the `(n, m, batch)` phase screen `from` is upsampled onto the
-`(2n-1, 2m-1, batch)` grid `to`.
+One pass of Harding interpolation: the `(n, m[, batch])` phase screen `from` is upsampled onto the
+`(2n-1, 2m-1[, batch])` grid `to`.
 
 `r₀_px` is the Fried parameter of `from` **in pixels** (default `1`). With `rescale=true` (the default)
 the output is scaled by ``2^{5/6}`` so that `to` has the *same* `r₀_px` in pixels as `from` — which is
@@ -89,7 +89,7 @@ end
 """
     harding_upsample(phases[, r₀_px=1; rescale=true])
 
-One pass of Harding interpolation: the `(n, m)` phase screen is upsampled to size `(2n-11, 2m-11, batch)`.
+One pass of Harding interpolation: the `(n, m[, batch])` phase screen is upsampled to size `(2n-11, 2m-11[, batch])`.
 
 See [`harding_upsample!`](@ref).
 """
