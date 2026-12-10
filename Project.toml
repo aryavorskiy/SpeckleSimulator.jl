@@ -1,6 +1,6 @@
 name = "SpeckleSimulator"
 uuid = "b10e1436-1925-4c36-93d0-25dc9f56f811"
-version = "0.5.3"
+version = "0.6.0"
 authors = ["aryavorskiy <aleksandr.iavorskii@weizmann.ac.il>"]
 
 [deps]
@@ -24,13 +24,15 @@ Makie = "ee78f7c6-11fb-53f2-987a-cfe4a2b5a57a"
 MakieExt = "Makie"
 
 [compat]
+julia = "1.10"
 Adapt = "4"
 ChunkSplitters = "3"
 Distributions = "0.25"
 FFTW = "1"
 HDF5 = "0.17"
 LinearAlgebra = "1"
-Polyester = "0.7.19"
+Makie = "0.24"
+Polyester = "0.7"
 PrecompileTools = "1"
 ProgressLogging = "0.1.6"
 Random = "1"
