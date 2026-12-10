@@ -18,7 +18,7 @@ julia --project=test test/runtests.jl
 
 Run a single test file (e.g. `test_atmosphere.jl`) without waiting for the full suite:
 ```
-julia --project=test -e 'using Test, SpeckleSimulator, LinearAlgebra, Statistics, HDF5, ProgressMeter; include("test/test_atmosphere.jl")'
+julia --project=test -e 'using Test, SpeckleSimulator, LinearAlgebra, Random, Statistics, HDF5, ChunkSplitters; include("test/test_atmosphere.jl")'
 ```
 
 When running tests, show all output from `Precompiling packages finished.` onward — everything before it is package-version noise.
@@ -28,16 +28,20 @@ When running tests, show all output from `Precompiling packages finished.` onwar
 ```
 src/
   SpeckleSimulator.jl  # Module, includes/exports, `speckle_viewer` stub
-  utils.jl        # get_num_threads / set_num_threads, device_eigen, diameter, Maybe
+  utils.jl        # get_num_threads / set_num_threads, device_eigen, diameter, similar_batch,
+                  #   storage_array, Maybe
   io.jl           # BufferedDataset, read_batch!, write_batch!, HDF5File, open_file, prepare_dataset
-  interpolation.jl # BilinearInterpolator, BilinearScale / BilinearShift, bilinear_interpolate!
-  atmosphere.jl   # Phase generation: kolmogorov_covmat, KarhunenLoeveSampler, HardingInterpolator,
-                  #   SavedPhaseReader, InterpolatedPhases, FrozenFlow; specs SingleLayer / SavedPhases
+  interpolation.jl # BilinearInterpolator, BilinearScale / BilinearShift, bilinear_interpolate!,
+                  #   read_windows / read_windows!, offset helpers (to_first_quadrant, padded_plate_size)
+  atmosphere.jl   # Phase generation: kolmogorov_covmat, scale_phases!, KarhunenLoeveSampler,
+                  #   SavedPhaseReader, FrozenFlow, samplephases; specs SingleLayer / SavedPhases
+  harding.jl      # Harding interpolation: harding_upsample(!), HardingInterpolator,
+                  #   harding_interpolate(!), InterpolatedPhases
   imaging.jl      # Optical pipeline: FilterSpec, ReadoutSpec, Exposure, true-sky models, ImagingSpec,
-                  #   CircularAperture, ImagingPlan, OpticalBuffers,
+                  #   CircularAperture, phase_offsets / exposure_offsets, ImagingPlan, OpticalBuffers,
                   #   forward_pass! / backward_pass!, write_wavefront!, wavefront_to_psf!, compute_psf!,
                   #   apply_truesky!, readout!
-  simulation.jl   # SimulationBuffers, simulation_run!!, simulation_run, public API:
+  simulation.jl   # _phase_sampler, SimulationBuffers, simulation_run!!, simulation_run, public API:
                   #   simulate_phases, simulate_images
   precompile.jl   # PrecompileTools workload
 ext/MakieExt.jl  # `speckle_viewer` implementation (Makie extension)
@@ -47,9 +51,10 @@ contrib/          # Notebooks and benchmarks (not part of the package)
 ```
 
 **Include order is load-order constrained**: `utils.jl`, `io.jl`, `interpolation.jl`, `atmosphere.jl`,
-`imaging.jl`, `simulation.jl`, `precompile.jl`. `io.jl` must come before `atmosphere.jl` because `SavedPhaseReader`
-wraps a `BufferedDataset`; `imaging.jl` uses `AtmosphereSpec` and helpers
-from `atmosphere.jl`; `simulation.jl` uses both.
+`harding.jl`, `imaging.jl`, `simulation.jl`, `precompile.jl`. `io.jl` must come before `atmosphere.jl` because
+`SavedPhaseReader` wraps a `BufferedDataset`; `harding.jl` subtypes `AtmosphereSampler` and wraps a
+`KarhunenLoeveSampler` from `atmosphere.jl`; `imaging.jl` uses `AtmosphereSpec` and helpers
+from `atmosphere.jl`; `simulation.jl` uses all of them.
 
 ## Architecture
 
@@ -63,12 +68,35 @@ from `atmosphere.jl`; `simulation.jl` uses both.
 and the ``r_0`` scale factor. The sampler and the interpolator are also usable on their own
 (`samplephases!`, `harding_interpolate!`).
 
+`FrozenFlow(spec, plate_size[, d]; grid_step, offsets, deviceadapter)` draws one plate (batch 1) with an
+`InterpolatedPhases`, padded to fit all `offsets` (in units of `grid_step`, shifted to the first
+quadrant), and reads one window per offset with `read_windows!` (bilinear at non-integer offsets). Its
+batch length is `length(offsets)`; every `samplephases!` call draws a new, independent plate.
+
 `SavedPhases` does not go through `InterpolatedPhases`: it is replayed by a `SavedPhaseReader`, which has the
-same `similar_batch` / `samplephases!` interface. The internal `_phase_sampler(spec, plate_size,
-grid_step, batch, deviceadapter)` picks `InterpolatedPhases` or `SavedPhaseReader` for a spec.
+same `similar_batch` / `samplephases!` interface. The internal `_phase_sampler(spec, exposure, plate_size,
+grid_step, batch, deviceadapter)` picks the sampler by dispatch:
+- `SavedPhases` → `SavedPhaseReader` (the exposure is ignored);
+- `SingleLayer` + `Exposure{<:Any,Nothing}` (no frame time) → `InterpolatedPhases` (independent frames);
+- `SingleLayer` + `Exposure{<:Any,<:Number}` (frame time set) → `FrozenFlow` with offsets
+  `wind_velocity * k * frametime`, `k = 0:batch-1` (`_frame_offsets`; zero wind repeats one offset).
 
 Concrete specs: `SingleLayer` (KL decomposition + optional Harding interpolation),
 `SavedPhases` (replays from a dataset, cropping to `plate_size`).
+
+### Exposure and offsets
+
+`Exposure(exptime=nothing, nsteps=5; frametime, framerate, round_offsets)` has type parameters
+`Exposure{ET,FT}`; `exptime` and `frametime` may be `nothing`, so `ImagingSpec{..., ET<:Exposure}` carries
+at the type level whether frames are independent or frozen flow (keep the sampler choice type-stable).
+`framerate` is converted to `frametime = 1 / framerate`; giving both, or `exptime > frametime`, is an
+`ArgumentError`. `nsteps` is forced to 1 for a short exposure (`nothing` or zero).
+
+`phase_offsets(wind_px, dt, n, round_offsets)` returns `n` pixel offsets evenly spanning `wind_px * dt`
+(collapsed to one zero offset for `dt` `nothing`/zero, `n == 1` or zero wind), shifted to the first
+quadrant and optionally rounded. `exposure_offsets(atm_spec, img_spec)` uses it for the long-exposure
+steps (`dt = exptime`); `_frame_offsets` for frozen-flow frames (`dt = frametime * (batch - 1)`, converted
+back to `grid_step` units for `FrozenFlow`). Frames are correlated only within one batch.
 
 ### Imaging pipeline
 
@@ -82,10 +110,12 @@ readout!(images, psf, img_spec.readout_spec)
 ```
 
 The caller supplies `psf` and `images` (`similar_batch(bufs)` / `similar_batch(T, bufs)` allocate arrays matching the
-buffers). `SimulationBuffers` (in `simulation.jl`, internal) bundles the phase sampler (`InterpolatedPhases`
-or `SavedPhaseReader`), phases block,
+buffers). `SimulationBuffers` (in `simulation.jl`, internal) bundles the phase sampler (`InterpolatedPhases`,
+`FrozenFlow` or `SavedPhaseReader`, from `_phase_sampler`), phases block,
 `OpticalBuffers`, plan, `psf` and `images` for the simulation loop; `SimulationBuffers(pb)` is the
-phases-only variant. The phase plate is padded beyond the aperture to fit the wind shift over the exposure.
+phases-only variant. The phase plate is padded beyond the aperture to fit the wind shift over the exposure
+(`padded_plate_size(plate_size(img_spec), exposure_offsets(atm_spec, img_spec))`).
+`simulate_phases` takes an `exposure` keyword (default `Exposure()`) only to select frozen flow.
 
 ### Threading and device adapters
 
