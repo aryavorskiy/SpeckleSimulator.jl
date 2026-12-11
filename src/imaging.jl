@@ -484,8 +484,9 @@ rescaled to `scale`: `psf = α * scale_by(intensity, scale) + β * psf`. With th
 `β = false` this overwrites `psf`; pass `β = true` to accumulate.
 """
 wavefront_to_psf!(psf, buf::OpticalBuffers, ch::FilterChannel, α=true, β=false) = maybethreads(buf) do bufview, zs
-    forward_pass!(bufview)
-    @views bilinear_interpolate!(psf[:, :, zs], bufview.focal_buffer, ch.interpolator, α * ch.weight, β, identity, abs2)
+    forward_pass!(bufview, false)
+    fftshift!(bufview.pupil_buffer, bufview.focal_buffer, (1, 2))
+    @views bilinear_interpolate!(psf[:, :, zs], bufview.pupil_buffer, ch.interpolator, α * ch.weight, β, identity, abs2)
 end
 function wavefront_to_psf!(psf, buf::OpticalBuffers, scale::Real=1, α=true, β=false)
     fch = FilterChannel(psf, scale, 1)
