@@ -13,27 +13,27 @@ jobs:
       fail-fast: false
       matrix:
         julia-version: ['lts', '1']
-    
+
     steps:
-      - uses: actions/checkout@v4
-      
-      - uses: julia-actions/setup-julia@v2
+      - uses: actions/checkout@v7
+
+      - uses: julia-actions/setup-julia@v3
         with:
           version: ${{ matrix.julia-version }}
           arch: x64
-      
-      - uses: julia-actions/cache@v2
-      
+
+      - uses: julia-actions/cache@v3
+
       - uses: julia-actions/julia-buildpkg@v1
-      
+
       - uses: julia-actions/julia-runtest@v1
         env:
           RUN_JET_TESTS: ${{ matrix.julia-version == '1' }}
-      
+
       - uses: julia-actions/julia-processcoverage@v1
         if: matrix.julia-version == '1'
-      
-      - uses: codecov/codecov-action@v5
+
+      - uses: codecov/codecov-action@v7
         if: matrix.julia-version == '1'
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
