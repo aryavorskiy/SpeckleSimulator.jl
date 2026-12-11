@@ -144,7 +144,7 @@ high frequencies.
 ```@example optics
 using FFTW
 
-readouts = [ReadoutSpec(Inf), ReadoutSpec(1e7, 200), ReadoutSpec(1e6, 200, 20)]
+readouts = [ReadoutSpec(Inf), ReadoutSpec(1e7, 100), ReadoutSpec(1e6, 100, readout=20)]
 titles = ["Noise-free", "10⁷ photons", "10⁶ photons, readout noise"]
 
 fig = Figure(size=(900, 600))

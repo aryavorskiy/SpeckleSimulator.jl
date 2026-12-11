@@ -1,4 +1,4 @@
-using ChunkSplitters, Distributions, FFTW, HDF5, LinearAlgebra, Polyester
+using ChunkSplitters, FFTW, HDF5, LinearAlgebra, Polyester
 import Adapt: adapt, adapt_storage, adapt_structure
 
 """
@@ -49,15 +49,16 @@ function FilterSpec(base_wavelength::Number=DEFAULT_WAVELEN; bandwidth=0, tcente
 end
 
 """
-    ReadoutSpec(nphotons[, background, readout, bias, gain])
+    ReadoutSpec(nphotons[, background][; readout, bias, gain])
 
 Specifies the photon budget and readout process for imaging simulations.
 
 # Arguments
 - `nphotons`: total expected number of photons in the image. Set to `Inf` for continuous flux
   (no noise is applied and `background`, `readout`, `bias` and `gain` are ignored).
-- `background`: expected number of background photons per pixel. Can be omitted if `nphotons` is `Inf`;
-  required otherwise.
+- `background`: expected number of background photons per pixel. Zero by default.
+
+# Keyword arguments
 - `readout`: standard deviation of the Gaussian readout noise, in photoelectrons (before `gain`).
   Defaults to `0` (no readout noise).
 - `bias`: constant offset added to every pixel after applying `gain`. Defaults to `0`.
@@ -65,7 +66,8 @@ Specifies the photon budget and readout process for imaging simulations.
   Defaults to `1`.
 
 Each pixel is computed as `gain * (Poisson(λ) + readout * randn()) + bias`, where
-`λ = nphotons * intensity + background`, and then rounded to the output type.
+`λ = nphotons * intensity + background`, and then rounded to the output type. Defining
+bias and gain for zero readout noise throws an error.
 """
 struct ReadoutSpec{T<:Real}
     nphotons::T
@@ -74,13 +76,14 @@ struct ReadoutSpec{T<:Real}
     bias::T
     gain::T
 end
-function ReadoutSpec(nph, bg=nothing, readout=0, bias=0, gain=1)
+function ReadoutSpec(nph::Real, background::Real=0; readout::Real=0, bias::Real=0, gain::Real=1)
     iszero(gain) && throw(ArgumentError("Zero gain is disallowed"))
+    iszero(readout) && !(iszero(bias) && isone(gain)) &&
+        throw(ArgumentError("Expected bias=0, gain=1 for zero readout noise; got bias=$bias, gain=$gain"))
     if isinf(nph)
         promoted_args = promote(nph, zero(nph), readout, bias, gain)
     else
-        isnothing(bg) && throw(ArgumentError("Must specify background when `nphotons` is finite"))
-        promoted_args = promote(nph, bg, readout, bias, gain)
+        promoted_args = promote(nph, background, readout, bias, gain)
     end
     return ReadoutSpec{eltype(promoted_args)}(promoted_args...)
 end

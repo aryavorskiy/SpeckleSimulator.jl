@@ -126,8 +126,8 @@ using Unitful
         @test isfinite_photons(pc)
         @test convert_numtype(Float32, pc).nphotons ≈ Float32(1e6)
 
-        # Finite nphotons without background must throw
-        @test_throws ArgumentError ReadoutSpec(1e6)
+        @test_throws ArgumentError ReadoutSpec(1e6, gain=0) # zero gain disallowed
+        @test_throws ArgumentError ReadoutSpec(1e6, bias=1) # cannot set bias for zero readout noise
     end
 
     @testset "Exposure" begin
