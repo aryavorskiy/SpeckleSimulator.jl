@@ -13,7 +13,7 @@ let DEFAULT_WORKERS = Threads.Atomic{Int}(1), SCOPED_WORKERS = ScopedValue(0)
         n > 0 || throw(ArgumentError(lazy"Cannot set worker count to $n"))
         DEFAULT_WORKERS[] = n
     end
-    set_num_threads(::Nothing) = set_num_threads(Threads.nthreads() ÷ 2)
+    set_num_threads(::Nothing) = set_num_threads(Threads.nthreads())
     function set_num_threads(f::Function, n::Int)
         n > 0 || throw(ArgumentError(lazy"Cannot set worker count to $n"))
         with(f, SCOPED_WORKERS => n)
