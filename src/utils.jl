@@ -13,13 +13,13 @@ let DEFAULT_WORKERS = Threads.Atomic{Int}(1), SCOPED_WORKERS = ScopedValue(0)
         n > 0 || throw(ArgumentError(lazy"Cannot set worker count to $n"))
         DEFAULT_WORKERS[] = n
     end
-    set_num_threads(::Nothing) = set_num_threads(max(Threads.nthreads() ÷ 2, 1))
+    set_num_threads(::Nothing) = set_num_threads(Threads.nthreads() ÷ 2)
     function set_num_threads(f::Function, n::Int)
         n > 0 || throw(ArgumentError(lazy"Cannot set worker count to $n"))
         with(f, SCOPED_WORKERS => n)
     end
     set_num_threads(f::Function, ::Nothing) =
-        set_num_threads(f, max(Threads.nthreads() ÷ 2, 1))
+        set_num_threads(f, Threads.nthreads())
 end
 
 @doc """
@@ -40,7 +40,7 @@ does not affect existing buffers. Public, but not exported to avoid clashing wit
 Set the number of workers used to split a batch (see [`get_num_threads`](@ref)).
 
 # Arguments
-- `n`: a positive worker count, or `nothing` for half of `Threads.nthreads()` (at least `1`).
+- `n`: a positive worker count, or `nothing` for all of `Threads.nthreads()`.
 - `f`: a zero-argument function; with it, `n` applies only while `f()` runs (via a `ScopedValue`)
   and the result of `f()` is returned.
 

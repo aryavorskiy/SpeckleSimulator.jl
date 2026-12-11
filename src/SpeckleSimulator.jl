@@ -39,4 +39,8 @@ include("precompile.jl")
 function speckle_viewer end
 export speckle_viewer
 
+function __init__()
+    set_num_threads(nothing)
+end
+
 end # module SpeckleSimulator
