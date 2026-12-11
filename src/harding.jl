@@ -1,6 +1,33 @@
 using Random, ChunkSplitters, Polyester
 import Adapt: adapt_storage
 
+const ArrayBased = Union{Array,SubArray{<:Any,N,<:Array} where N}
+function _harding_kernel!(A::ArrayBased, ix, iy, noise_std, (c_d, c_m, c_f), (ux, uy), (vx, vy))
+    @views A[ix, iy, :] .= randn.(eltype(A))
+    @views A[ix, iy, :] .=
+        noise_std .* A[ix, iy, :] .+
+        c_d .* (A[ix .+ ux, iy .+ uy, :] .+ A[ix .- ux, iy .- uy, :] .+
+                A[ix .+ vx, iy .+ vy, :] .+ A[ix .- vx, iy .- vy, :]) .+
+        c_m .* (A[ix .+ (ux + 2vx), iy .+ (uy + 2vy), :] .+ A[ix .- (ux + 2vx), iy .- (uy + 2vy), :] .+
+                A[ix .+ (ux - 2vx), iy .+ (uy - 2vy), :] .+ A[ix .- (ux - 2vx), iy .- (uy - 2vy), :] .+
+                A[ix .+ (2ux + vx), iy .+ (2uy + vy), :] .+ A[ix .- (2ux + vx), iy .- (2uy + vy), :] .+
+                A[ix .+ (2ux - vx), iy .+ (2uy - vy), :] .+ A[ix .- (2ux - vx), iy .- (2uy - vy), :]) .+
+        c_f .* (A[ix .+ 3ux, iy .+ 3uy, :] .+ A[ix .- 3ux, iy .- 3uy, :] .+
+                A[ix .+ 3vx, iy .+ 3vy, :] .+ A[ix .- 3vx, iy .- 3vy, :])
+end
+function _harding_kernel!(A::AbstractArray, ix, iy, noise_std, (c_d, c_m, c_f), (ux, uy), (vx, vy))
+    @views A[ix, iy, :] .=
+        noise_std .* randn.(eltype(A)) .+
+        c_d .* (A[ix .+ ux, iy .+ uy, :] .+ A[ix .- ux, iy .- uy, :] .+
+                A[ix .+ vx, iy .+ vy, :] .+ A[ix .- vx, iy .- vy, :]) .+
+        c_m .* (A[ix .+ (ux + 2vx), iy .+ (uy + 2vy), :] .+ A[ix .- (ux + 2vx), iy .- (uy + 2vy), :] .+
+                A[ix .+ (ux - 2vx), iy .+ (uy - 2vy), :] .+ A[ix .- (ux - 2vx), iy .- (uy - 2vy), :] .+
+                A[ix .+ (2ux + vx), iy .+ (2uy + vy), :] .+ A[ix .- (2ux + vx), iy .- (2uy + vy), :] .+
+                A[ix .+ (2ux - vx), iy .+ (2uy - vy), :] .+ A[ix .- (2ux - vx), iy .- (2uy - vy), :]) .+
+        c_f .* (A[ix .+ 3ux, iy .+ 3uy, :] .+ A[ix .- 3ux, iy .- 3uy, :] .+
+                A[ix .+ 3vx, iy .+ 3vy, :] .+ A[ix .- 3vx, iy .- 3vy, :])
+end
+
 """
     harding_upsample!(to, from[, r₀_px=1; rescale=true])
 
@@ -47,43 +74,13 @@ function harding_upsample!(to, from, r₀_px::Number=1; rescale::Bool=true)
     end
 
     # Interpolate checker pattern sites
-    randn!(@view to[inds_even_x, inds_even_y, :])
-    @views @. to[inds_even_x, inds_even_y, :] =
-        noise_std * to[inds_even_x, inds_even_y, :] +
-        c_d * (to[inds_even_x .+ 1, inds_even_y .+ 1, :] + to[inds_even_x .+ 1, inds_even_y .- 1, :] +
-               to[inds_even_x .- 1, inds_even_y .+ 1, :] + to[inds_even_x .- 1, inds_even_y .- 1, :]) +
-        c_m * ((to[inds_even_x .+ 3, inds_even_y .+ 1, :] + to[inds_even_x .+ 3, inds_even_y .- 1, :] +
-               to[inds_even_x .- 3, inds_even_y .+ 1, :] + to[inds_even_x .- 3, inds_even_y .- 1, :]) +
-               (to[inds_even_x .+ 1, inds_even_y .+ 3, :] + to[inds_even_x .+ 1, inds_even_y .- 3, :] +
-               to[inds_even_x .- 1, inds_even_y .+ 3, :] + to[inds_even_x .- 1, inds_even_y .- 3, :])) +
-        c_f * (to[inds_even_x .+ 3, inds_even_y .+ 3, :] + to[inds_even_x .+ 3, inds_even_y .- 3, :] +
-               to[inds_even_x .- 3, inds_even_y .+ 3, :] + to[inds_even_x .- 3, inds_even_y .- 3, :])
+    _harding_kernel!(to, inds_even_x, inds_even_y, noise_std, (c_d, c_m, c_f), (1, 1), (1, -1))
 
     # Fill remaining sites
     noise_std_2 = convert(T, noise_std * exp2(-5/12))
-    randn!(@view to[inds_odd_x, inds_even_y, :])
-    @views @. to[inds_odd_x, inds_even_y, :] =
-        noise_std_2 * to[inds_odd_x, inds_even_y, :] +
-        c_d * (to[inds_odd_x, inds_even_y .+ 1, :] + to[inds_odd_x, inds_even_y .- 1, :] +
-                to[inds_odd_x .+ 1, inds_even_y, :] + to[inds_odd_x .- 1, inds_even_y, :]) +
-        c_m * (to[inds_odd_x .+ 1, inds_even_y .+ 2, :] + to[inds_odd_x .+ 1, inds_even_y .- 2, :] +
-                to[inds_odd_x .- 1, inds_even_y .+ 2, :] + to[inds_odd_x .- 1, inds_even_y .- 2, :] +
-                to[inds_odd_x .+ 2, inds_even_y .+ 1, :] + to[inds_odd_x .+ 2, inds_even_y .- 1, :] +
-                to[inds_odd_x .- 2, inds_even_y .+ 1, :] + to[inds_odd_x .- 2, inds_even_y .- 1, :]) +
-        c_f * (to[inds_odd_x .+ 3, inds_even_y, :] + to[inds_odd_x .- 3, inds_even_y, :] +
-                to[inds_odd_x, inds_even_y .+ 3, :] + to[inds_odd_x, inds_even_y .- 3, :])
-
-    randn!(@view to[inds_even_x, inds_odd_y, :])
-    @views @. to[inds_even_x, inds_odd_y, :] =
-        noise_std_2 * to[inds_even_x, inds_odd_y, :] +
-        c_d * (to[inds_even_x .+ 1, inds_odd_y, :] + to[inds_even_x .- 1, inds_odd_y, :] +
-                to[inds_even_x, inds_odd_y .+ 1, :] + to[inds_even_x, inds_odd_y .- 1, :]) +
-        c_m * (to[inds_even_x .+ 1, inds_odd_y .+ 2, :] + to[inds_even_x .+ 1, inds_odd_y .- 2, :] +
-                to[inds_even_x .- 1, inds_odd_y .+ 2, :] + to[inds_even_x .- 1, inds_odd_y .- 2, :] +
-                to[inds_even_x .+ 2, inds_odd_y .+ 1, :] + to[inds_even_x .+ 2, inds_odd_y .- 1, :] +
-                to[inds_even_x .- 2, inds_odd_y .+ 1, :] + to[inds_even_x .- 2, inds_odd_y .- 1, :]) +
-        c_f * (to[inds_even_x .+ 3, inds_odd_y, :] + to[inds_even_x .- 3, inds_odd_y, :] +
-                to[inds_even_x, inds_odd_y .+ 3, :] + to[inds_even_x, inds_odd_y .- 3, :])
+    _harding_kernel!(to, inds_odd_x, inds_even_y, noise_std_2, (c_d, c_m, c_f), (1, 0), (0, 1))
+    _harding_kernel!(to, inds_even_x, inds_odd_y, noise_std_2, (c_d, c_m, c_f), (1, 0), (0, 1))
+    return to
 end
 
 """
