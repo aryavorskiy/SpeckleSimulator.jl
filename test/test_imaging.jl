@@ -62,6 +62,19 @@ using Random, Unitful
         @test all(>=(0), images_poisson)
     end
 
+    @testset "Readout noise" begin
+        Random.seed!(123)
+        img = zeros(200, 200, 1)
+        dst = similar(img, Int)
+        # λ < 15 uses Knuth's algorithm, larger λ the Gaussian approximation
+        for λ in (0.5, 4.0, 40.0)
+            readout!(dst, img, ReadoutSpec(1.0, λ))
+            @test all(>=(0), dst)
+            @test mean(dst) ≈ λ atol=5sqrt(λ / length(dst))
+            @test var(dst) ≈ λ atol=5sqrt((λ + 2λ^2) / length(dst))
+        end
+    end
+
     @testset "No phases" begin
         ts = PointSource()
         img_spec_float = ImagingSpec(ap, 16, ReadoutSpec(Inf))

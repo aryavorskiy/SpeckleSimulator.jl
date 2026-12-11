@@ -111,6 +111,37 @@
         @test phases_round[1:end-1, :, 3] ≈ phases_round[2:end, :, 2]
     end
 
+    @testset "Harding interpolation" begin
+        SpeckleSimulator.set_num_threads(1) do
+            hi = HardingInterpolator((64, 64); batch=4)
+            low_size = first(hi.stage_sizes)
+            kl = KarhunenLoeveSampler(low_size, kolmogorov_covmat(low_size); batch=4)
+            low = samplephases(kl)
+
+            Random.seed!(1)
+            high = harding_interpolate!(similar(low, 64, 64, 4), hi, low)
+            @test size(high) == (64, 64, 4)
+
+            # The method without an interpolator builds the same one
+            Random.seed!(1)
+            @test harding_interpolate!(similar(low, 64, 64, 4), low) == high
+
+            # Injected noise scales as r₀^(-5/6)
+            Random.seed!(1)
+            @test harding_interpolate!(similar(low, 64, 64, 4), hi, 2^(-5/6) .* low, 2) ≈ 2^(-5/6) .* high
+
+            # KL sampling, interpolation and rescaling by hand reproduce `InterpolatedPhases`
+            pb = InterpolatedPhases(SingleLayer(0.15m), (64, 64), 2m; batch=4)
+            Random.seed!(2)
+            expected = samplephases(pb)
+            Random.seed!(2)
+            manual = harding_interpolate!(similar(low, 64, 64, 4), hi, samplephases(kl))
+            scale_phases!(manual, 2m, 0.15m)
+            @test manual ≈ expected
+        end
+        Random.seed!()
+    end
+
     @testset "Phase statistics" begin
         # Generate phase screens and check basic statistics
         atm1 = SingleLayer(Float32, 20cm, harding=(; nsteps=2))
