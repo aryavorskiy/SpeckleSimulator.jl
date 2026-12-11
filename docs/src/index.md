@@ -30,6 +30,7 @@ Speckle image of a point source seen through a 2 m telescope, with ``r_0 = 10`` 
 blowing at 20 m/s. Change the filter and the exposure time to see how the speckle pattern responds.
 
 ```@setup demo
+import Random; Random.seed!(123) # hide
 using SpeckleSimulator, CairoMakie, MakieBake
 CairoMakie.activate!(px_per_unit=1)
 

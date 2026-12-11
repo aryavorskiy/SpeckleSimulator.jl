@@ -17,6 +17,7 @@ the grid size and the physical scale of the aperture.
 For a 2 m window represented on a 64-pixel pupil grid with ``r_0 = 0.2`` m:
 
 ```@example phase_generation
+import Random; Random.seed!(123) # hide
 using SpeckleSimulator
 
 atm = SingleLayer(0.2)                              # r0 = 0.2 m
@@ -82,6 +83,7 @@ ships three true-sky models:
   the final imaging grid size, not the aperture size.
 
 ```@example true_sky
+import Random; Random.seed!(123) # hide
 using SpeckleSimulator
 using CairoMakie, Statistics
 
@@ -138,6 +140,7 @@ Running two independent [`SingleLayer`](@ref) simulations would draw uncorrelate
 lose the physical relationship between the bands.
 
 ```@example multiband
+import Random; Random.seed!(123) # hide
 using SpeckleSimulator
 using CairoMakie, Statistics
 
@@ -188,6 +191,7 @@ which replays a sequence of phase screens from an array. First, generate a large
 padding so that the wind shift fits inside it:
 
 ```@example variable_exposure
+import Random; Random.seed!(123) # hide
 using SpeckleSimulator, CairoMakie
 # r0 = 0.2 m, aperture d = 2 m represented on 64 pixels → r0 in same units as d
 atm = SingleLayer(0.15m, harding=(; nsteps=:auto))
@@ -231,6 +235,7 @@ frames of one batch are then windows of a single phase screen, shifted by the wi
 (see [`FrozenFlow`](@ref)):
 
 ```@example wind
+import Random; Random.seed!(123) # hide
 using SpeckleSimulator, CairoMakie
 
 atm = SingleLayer(0.1m; wind_velocity=10m/s)

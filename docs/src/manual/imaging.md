@@ -23,6 +23,7 @@ where ``\alpha`` is the `nyquist_oversample` keyword of [`ImagingSpec`](@ref) (d
 The PSF is normalized to unit total flux before the true-sky model and the readout are applied.
 
 ```@example optics
+import Random; Random.seed!(123) # hide
 using SpeckleSimulator, CairoMakie
 
 aperture = CircularAperture((64, 64))
@@ -165,6 +166,7 @@ Let us look at what [`simulate_images`](@ref) does under the hood. First, it set
 the scratch buffers for the computation:
 
 ```@example ao
+import Random; Random.seed!(123) # hide
 using SpeckleSimulator, CairoMakie
 
 atm = SingleLayer(0.15m)
@@ -244,9 +246,10 @@ hidedecorations!.(filter(x -> x isa Axis, fig.content))
 fig
 ```
 
-The correction noticeably improves the Strehl ratio.
+We can clearly see that the correction noticeably improves the Strehl ratio.
 
 !!! note
     This is not a real feedback loop: the DM shapes are estimated from the uncorrected phases
     rather than from the residuals, all at once for the whole batch. A closed loop, in which every
-    estimate depends on the previous correction, needs one frame at a time and is much slower.
+    estimate depends on the previous correction, processes one frame at a time, needs a bespoke 
+    WFS simulation and is much slower.

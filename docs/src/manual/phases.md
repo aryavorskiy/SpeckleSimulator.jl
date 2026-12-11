@@ -49,21 +49,22 @@ end
 fig
 ```
 
-The eigenvectors of ``C`` are the Karhunen-Loève modes, ordered by decreasing variance. On a
-circular aperture they come in groups of nearly equal variance that resemble the Zernike polynomials
-of the same radial degree ``n``: tip and tilt, then defocus and astigmatism, then coma and trefoil.
+The eigenvectors of ``C`` are the Karhunen-Loève modes of the whole grid, ordered by decreasing
+variance. We make sure the support of the modes is limited to the disk. On a circular aperture 
+they come in groups of nearly equal variance that resemble the Zernike polynomials of the same 
+radial degree ``n``: tip and tilt, then defocus and astigmatism, then trefoil and coma.
 They are not identical to Zernike polynomials: each KL mode mixes Zernike polynomials with the same
 azimuthal order.
 
 ```@example low_level
 using LinearAlgebra
 
-disk = CircularAperture((35, 35))
-E, U = eigen(Symmetric(kolmogorov_covmat(disk)), sortby=-)
+disk = CircularAperture((51, 51))
+E, U = eigen(Symmetric(sqrt.(vec(disk) .* vec(disk)') .* kolmogorov_covmat(disk)), sortby=-)
 groups = [
     1:2 => "n = 1: tip and tilt", 
     3:5 => "n = 2: defocus and astigmatism", 
-    6:9 => "n = 3: coma and trefoil"]
+    6:9 => "n = 3: trefoil and coma"]
 
 fig = Figure(size=(900, 450))
 ax = Axis(fig[1, 1]; title="Eigenvalues", xlabel="mode", yscale=log10)
@@ -73,13 +74,15 @@ gl = GridLayout(fig[1, 2])
 for (row, (r, label)) in enumerate(groups)
     bracket!(ax, first(r) - 0.3, 1.5E[first(r)], last(r) + 0.3, 1.5E[first(r)]; 
         text="n = $row")
-    Label(gl[row, 1:4, Top()], label; halign=:left)
+    row_gl = GridLayout(gl[row, 1])
+    Label(row_gl[1, 1:length(r), Top()], label)
     for (col, i) in enumerate(r)
-        mode = reshape(U[:, i], size(disk))
+        mode = reshape(U[:, i], size(disk)) ./ sqrt.(disk)
         mode[disk .< 0.5] .= NaN
-        ax_m, _ = heatmap(gl[row, col], mode; colormap=:RdBu, axis=(; aspect=DataAspect()))
+        ax_m, _ = heatmap(row_gl[1, col], mode; colormap=:RdBu, axis=(; aspect=DataAspect()))
         hidedecorations!(ax_m)
         hidespines!(ax_m)
+        colsize!(row_gl, col, Aspect(1, 1))
     end
 end
 colsize!(fig.layout, 1, Relative(0.45))

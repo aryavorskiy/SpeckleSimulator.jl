@@ -18,6 +18,7 @@ The main entry point is [`simulate_images`](@ref), which takes these pieces and 
 images. [`simulate_phases`](@ref) produces the phase screens alone.
 
 ```@example quick_start
+import Random; Random.seed!(123) # hide
 using SpeckleSimulator, CairoMakie
 
 aperture = CircularAperture((64, 64), 30)
