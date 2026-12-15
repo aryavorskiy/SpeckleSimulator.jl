@@ -1,4 +1,4 @@
-using ChunkSplitters, Distributions, FFTW, HDF5, LinearAlgebra, Polyester
+using ChunkSplitters, FFTW, HDF5, LinearAlgebra, Polyester
 import Adapt: adapt, adapt_storage, adapt_structure
 
 """
