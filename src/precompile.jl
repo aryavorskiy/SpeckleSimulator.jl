@@ -3,7 +3,7 @@ using PrecompileTools
 @setup_workload begin
     imtypes = (Int, Float64)
     types = (Float64, Float32)
-    trueskys = (DoubleSystem((5, 2), 0.5), TrueSkyImage(rand(32, 32)))
+    trueskys = (BinarySource((5, 2), 0.5), TrueSkyImage(rand(32, 32)))
     for (IT, T, truesky) in zip(imtypes, types, trueskys)
         @compile_workload begin
             aperture = CircularAperture(T, (16, 16))

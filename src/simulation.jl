@@ -170,7 +170,7 @@ batch follow the frozen-flow model, see [`Exposure`](@ref).
 - `T`: output image numeric type; if not provided, defaults to `Int` for finite-photon
     simulations (determined by `img_spec.readout_spec.nphotons`) and to the number type of `img_spec`
     (that of its aperture) for infinite-photon models.
-- `true_sky`: a `TrueSky` model (e.g. `PointSource`, `DoubleSystem`, `TrueSkyImage`).
+- `true_sky`: a `TrueSky` model (e.g. `PointSource`, `BinarySource`, `TrueSkyImage`).
 - `atm_spec`: an `AtmosphereSpec` used to produce phase screens.
 - `img_spec`: an [`ImagingSpec`](@ref) describing the aperture and its grid step, readout, filter, exposure and
     image size.

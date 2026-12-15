@@ -105,7 +105,7 @@ back to `grid_step` units for `FrozenFlow`). Frames are correlated only within o
 
 ```
 compute_psf!(psf, bufs, plan, phases)   # accumulates the PSF over exposure offsets and wavelengths
-apply_truesky!(psf, true_sky, bufs)     # convolve with PointSource / DoubleSystem / TrueSkyImage
+apply_truesky!(psf, true_sky, bufs)     # convolve with PointSource / BinarySource / TrueSkyImage
 readout!(images, psf, img_spec.readout_spec)
 ```
 

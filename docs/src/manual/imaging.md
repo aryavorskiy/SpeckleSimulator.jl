@@ -100,7 +100,7 @@ exposure = Exposure(2ms, 5; framerate=250u"Hz")   # 2 ms exposures every 4 ms
 
 The PSF is convolved with the true-sky brightness:
 - [`PointSource`](@ref) leaves the PSF unchanged.
-- [`DoubleSystem`](@ref) adds a copy of the PSF shifted by an integer number of image pixels and
+- [`BinarySource`](@ref) adds a copy of the PSF shifted by an integer number of image pixels and
   scaled by the relative intensity.
 - [`TrueSkyImage`](@ref) convolves with an arbitrary image via FFT. The image must have the size of
   the image grid; its total flux is normalized to 1.
@@ -110,8 +110,8 @@ centre of the image, it returns the true sky itself:
 
 ```@example optics
 disk = [hypot(i - 65, j - 65) < 6 for i in 1:128, j in 1:128]
-models = [PointSource(), DoubleSystem((10, 5), 0.5), TrueSkyImage(float.(disk))]
-titles = ["PointSource", "DoubleSystem", "TrueSkyImage"]
+models = [PointSource(), BinarySource((10, 5), 0.5), TrueSkyImage(float.(disk))]
+titles = ["PointSource", "BinarySource", "TrueSkyImage"]
 point = zeros(128, 128, 1)
 point[65, 65, 1] = 1
 

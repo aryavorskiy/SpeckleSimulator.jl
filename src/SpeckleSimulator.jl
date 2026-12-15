@@ -26,8 +26,8 @@ export HardingInterpolator, InterpolatedPhases, harding_interpolate,
     harding_interpolate!, harding_upsample, harding_upsample!
 
 include("imaging.jl")
-export CircularAperture, DoubleSystem, Exposure, FilterSpec, ImagingSpec, PointSource,
-    ReadoutSpec, TrueSkyImage
+export BinarySource, CircularAperture, DoubleSystem, Exposure, FilterSpec,
+    ImagingSpec, PointSource, ReadoutSpec, TrueSkyImage
 # Low-level imaging API
 export ImagingPlan, OpticalBuffers, apply_truesky!,
     compute_psf!, readout!, wavefront_to_psf!, write_wavefront!

@@ -1,4 +1,4 @@
-using ChunkSplitters, FFTW, HDF5, LinearAlgebra, Polyester
+using ChunkSplitters, Distributions, FFTW, HDF5, LinearAlgebra, Polyester
 import Adapt: adapt, adapt_storage, adapt_structure
 
 """
@@ -178,7 +178,7 @@ Simple true-sky brightness model. Represents a non-resolved point source.
 struct PointSource <: TrueSky end
 
 """
-    DoubleSystem(rel_position, intensity)
+    BinarySource(rel_position, intensity)
 
 Model for a two-component source (binary): primary plus a secondary offset by `rel_position`.
 
@@ -186,12 +186,15 @@ Model for a two-component source (binary): primary plus a secondary offset by `r
 - `rel_position`: `(dx, dy)` integer tuple specifying the secondary's pixel offset.
 - `intensity`: multiplicative intensity of the secondary relative to the primary.
 """
-struct DoubleSystem{T} <: TrueSky
+struct BinarySource{T} <: TrueSky
     rel_position::NTuple{2,Int}
     intensity::T
-    DoubleSystem(position, intensity::Real) =
+    BinarySource(position, intensity::Real) =
         new{typeof(intensity)}(Tuple(position), intensity)
 end
+
+const DoubleSystem = BinarySource
+Base.@deprecate_binding DoubleSystem BinarySource
 
 """
     TrueSkyImage(true_sky::AbstractMatrix{T})
@@ -484,9 +487,8 @@ rescaled to `scale`: `psf = α * scale_by(intensity, scale) + β * psf`. With th
 `β = false` this overwrites `psf`; pass `β = true` to accumulate.
 """
 wavefront_to_psf!(psf, buf::OpticalBuffers, ch::FilterChannel, α=true, β=false) = maybethreads(buf) do bufview, zs
-    forward_pass!(bufview, false)
-    fftshift!(bufview.pupil_buffer, bufview.focal_buffer, (1, 2))
-    @views bilinear_interpolate!(psf[:, :, zs], bufview.pupil_buffer, ch.interpolator, α * ch.weight, β, identity, abs2)
+    forward_pass!(bufview)
+    @views bilinear_interpolate!(psf[:, :, zs], bufview.focal_buffer, ch.interpolator, α * ch.weight, β, identity, abs2)
 end
 function wavefront_to_psf!(psf, buf::OpticalBuffers, scale::Real=1, α=true, β=false)
     fch = FilterChannel(psf, scale, 1)
@@ -514,7 +516,7 @@ end
 """
     apply_truesky!(psf, true_sky[, bufs::OpticalBuffers])
 
-Convolve `psf` in place with a true-sky brightness model (`PointSource`, `DoubleSystem` or
+Convolve `psf` in place with a true-sky brightness model (`PointSource`, `BinarySource` or
 [`TrueSkyImage`](@ref)). `bufs` is the scratch used for `TrueSkyImage`; when passed, the batch is
 processed in parallel chunks, so it must have the same batch length as `psf`.
 """
@@ -526,7 +528,7 @@ function apply_truesky!(psf, ts::TrueSkyImage, opt_buffer::OpticalBuffers=Optica
     psf .= real.(opt_buffer.pupil_buffer)
     return psf
 end
-function apply_truesky!(psf, ds::DoubleSystem)
+function apply_truesky!(psf, ds::BinarySource)
     img = psf
     @assert all(abs.(ds.rel_position) .< size(psf)[1:2] .÷ 2)
     o1, o2 = ds.rel_position

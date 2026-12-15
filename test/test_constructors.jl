@@ -190,12 +190,12 @@ using Unitful
         ps = PointSource()
         @test ps isa PointSource
 
-        # Test DoubleSystem
-        ds = DoubleSystem((5, 3), 0.5)
+        # Test BinarySource
+        ds = BinarySource((5, 3), 0.5)
         @test ds.rel_position == (5, 3)
         @test ds.intensity == 0.5
 
-        ds_f32 = DoubleSystem((5, 3), Float32(0.5))
+        ds_f32 = BinarySource((5, 3), Float32(0.5))
         @test ds_f32.intensity isa Float32
 
         # Test TrueSkyImage

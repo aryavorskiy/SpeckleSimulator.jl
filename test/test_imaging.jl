@@ -17,7 +17,7 @@ using Random, Unitful
 
     @testset "PSF normalization" begin
         ts1 = PointSource()
-        ts2 = DoubleSystem((3, 2), 0.6)
+        ts2 = BinarySource((3, 2), 0.6)
         ts3 = TrueSkyImage(rand(32, 32))
 
         img_spec = ImagingSpec(ap, 16)

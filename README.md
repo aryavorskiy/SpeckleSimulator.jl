@@ -46,7 +46,7 @@ atm = SingleLayer(0.2m)
 ts_point = PointSource()
 
 # Binary system: secondary offset by (35, 15) pixels with 0.3× intensity
-ts_double = DoubleSystem((35, 15), 0.3)
+ts_double = BinarySource((35, 15), 0.3)
 
 # Custom image from array
 # ts_image = TrueSkyImage(my_image_array)

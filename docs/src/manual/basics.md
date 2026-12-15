@@ -8,7 +8,7 @@ CurrentModule = SpeckleSimulator
 
 A simulation combines three pieces:
 
-1. A true-sky model, such as [`PointSource`](@ref), [`DoubleSystem`](@ref), or [`TrueSkyImage`](@ref).
+1. A true-sky model, such as [`PointSource`](@ref), [`BinarySource`](@ref), or [`TrueSkyImage`](@ref).
    If none is provided, a point source is assumed.
 2. An atmosphere model, such as [`SingleLayer`](@ref), which samples turbulent phase screens.
 3. An imaging device specification, [`ImagingSpec`](@ref), which defines the aperture, detector grid,

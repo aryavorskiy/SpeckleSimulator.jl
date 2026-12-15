@@ -77,7 +77,7 @@ ships three true-sky models:
 
 - A **point source** — the default when no sky is passed to [`simulate_images`](@ref). The result is
   the atmospheric PSF itself.
-- [`DoubleSystem`](@ref) — a primary plus a secondary source. The relative position is given in image
+- [`BinarySource`](@ref) — a primary plus a secondary source. The relative position is given in image
   pixels and the intensity is relative to the primary.
 - [`TrueSkyImage`](@ref) — an arbitrary extended brightness distribution. The input image must match
   the final imaging grid size, not the aperture size.
@@ -93,7 +93,7 @@ atm = SingleLayer(0.2)
 
 point_imgs = simulate_images(atm, img_spec; n=128).images
 
-double_sky = DoubleSystem((35, 15), 0.3)
+double_sky = BinarySource((35, 15), 0.3)
 double_imgs = simulate_images(double_sky, atm, img_spec; n=128).images
 
 sky_img = zeros(Float32, 128, 128)   # matches the 128×128 imaging grid
