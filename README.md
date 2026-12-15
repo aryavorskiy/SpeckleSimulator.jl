@@ -4,20 +4,19 @@
 
 # SpeckleSimulator.jl
 
-| | | |
-|:---:|:---:|:---:|
-| [![docs-stable](https://img.shields.io/badge/docs-stable-blue.svg)](https://aryavorskiy.github.io/SpeckleSimulator.jl/stable/) | [![docs-dev](https://img.shields.io/badge/docs-dev-blue.svg)](https://aryavorskiy.github.io/SpeckleSimulator.jl/dev/) | [![DOI](https://zenodo.org/badge/1108761097.svg)](https://doi.org/10.5281/zenodo.20734890) |
-| [![CI](https://github.com/aryavorskiy/SpeckleSimulator.jl/actions/workflows/ci.yml/badge.svg)](https://github.com/aryavorskiy/SpeckleSimulator.jl/actions/workflows/ci.yml)  | [![codecov](https://codecov.io/gh/aryavorskiy/SpeckleSimulator.jl/branch/master/graph/badge.svg)](https://codecov.io/gh/aryavorskiy/SpeckleSimulator.jl) | [![JET](https://img.shields.io/badge/%F0%9F%9B%A9%EF%B8%8F_tested_with-JET.jl-233f9a)](https://github.com/aviatesk/JET.jl) |  |
+[![docs-stable](https://img.shields.io/badge/docs-stable-blue.svg)](https://aryavorskiy.github.io/SpeckleSimulator.jl/stable/)
+[![DOI](https://zenodo.org/badge/1108761097.svg)](https://doi.org/10.5281/zenodo.20734890)
+[![CI](https://github.com/aryavorskiy/SpeckleSimulator.jl/actions/workflows/ci.yml/badge.svg)](https://github.com/aryavorskiy/SpeckleSimulator.jl/actions/workflows/ci.yml)
+[![codecov](https://codecov.io/gh/aryavorskiy/SpeckleSimulator.jl/branch/master/graph/badge.svg)](https://codecov.io/gh/aryavorskiy/SpeckleSimulator.jl)
+[![JET](https://img.shields.io/badge/%F0%9F%9B%A9%EF%B8%8F_tested_with-JET.jl-233f9a)](https://github.com/aviatesk/JET.jl)
 
-A simple (yet) Julia toolchain for simulating atmospheric turbulence effects on imaging systems.
+A simple Julia toolchain for simulating atmospheric turbulence effects on imaging systems.
 
 ## Installation
 
-This package is not registered yet. You can install it with the following command in Julia's REPL:
-
 ```julia
 using Pkg
-Pkg.add(url="https://github.com/aryavorskiy/SpeckleSimulator.jl")
+Pkg.add("SpeckleSimulator")
 ```
 
 For a quick interactive demo, install [`GLMakie`](https://github.com/MakieOrg/Makie.jl) and launch the speckle viewer:
@@ -84,19 +83,6 @@ fig
 
 ## Notes
 
-This toolchain utilizes Julia's multi-threading capabilities; add more threads by launching Julia with `julia --threads=N`, where `N` is the number of threads you want. You can set `N=auto` to use all available CPU threads. Simulations use a single worker by default; set the number of workers with `SpeckleSimulator.set_num_threads(n)`.
+This toolchain utilizes Julia's multi-threading capabilities; add more threads by launching Julia with `julia --threads=N`, where `N` is the number of threads you want. You can set `N=auto` to use all available CPU threads. Simulations use all available threads by default; set the number of workers with `SpeckleSimulator.set_num_threads(n)`.
 
 To enable CUDA (or other GPU backends), import the respective packages (e.g., `CUDA.jl`) and add `deviceadapter=CuArray` (or other device array type) to the `simulate_phases`/`simulate_images` function call. As of current version, only [CUDA.jl](https://github.com/JuliaGPU/CUDA.jl) and [Metal.jl](https://github.com/JuliaGPU/Metal.jl) are tested, feel free to open an issue if you encounter problems with other backends.
-
-Please note that this package is in early development. There are multiple features planned for the future:
-- More advanced atmosphere models
-    - [x] Harding interpolation
-    - [x] Frozen flow (long exposures)
-    - [x] Frozen flow (time series)
-    - [ ] Multi-layer atmospheres
-- Input/Output
-    - [x] HDF5 support
-    - [x] Phase loader
-- [x] Long exposures
-- [x] Multi-wavelength imaging
-- [ ] Wavefront sensor simulation
