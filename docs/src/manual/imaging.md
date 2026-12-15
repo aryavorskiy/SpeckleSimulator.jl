@@ -160,13 +160,13 @@ end
 fig
 ```
 
-## Low-level pipeline
+## Low-level pipeline example: Adaptive Optics
 
 Let us look at what [`simulate_images`](@ref) does under the hood. First, it sets up the plan and
 the scratch buffers for the computation:
 
 ```@example ao
-import Random; Random.seed!(123) # hide
+import Random; Random.seed!(321) # hide
 using SpeckleSimulator, CairoMakie
 
 atm = SingleLayer(0.15m)
@@ -195,7 +195,7 @@ function estimate_dm(phases, aperture; noise=0.1)
     nx, ny, n = size(phases)
     X = range(-1, 1, length=nx) .* ones(ny)' |> vec
     Y = ones(nx) .* range(-1, 1, length=ny)' |> vec
-    L = [one.(X) X Y X.^2 X.*Y Y.^2]
+    L = [one.(X) X Y X.^2 X.*Y Y.^2 X.^3 X.^2 .* Y X .* Y.^2 Y.^3]
     W = vec(aperture)
     coefs = (L' * (W .* L)) \ (L' * (W .* reshape(phases, :, n)))
     coefs .+= noise .* randn(size(coefs))
@@ -217,8 +217,8 @@ hidedecorations!.(filter(x -> x isa Axis, fig.content))
 fig
 ```
 
-The DM estimate above is a placeholder: a least-squares fit of piston, tip-tilt, defocus and
-astigmatism, with some noise added to the fitted coefficients. Replace it with a model of your
+The DM estimate above is a placeholder: a least-squares fit of polynomials up to third order
+(piston, tip-tilt, defocus, astigmatism, coma and trefoil), with some noise added to the fitted coefficients. Replace it with a model of your
 wavefront sensor and controller.
 
 Finally, we simulate the optics. [`compute_psf!`](@ref) loops over the exposure offsets and the
@@ -229,24 +229,33 @@ used directly to model custom optics. The PSFs of the frames add up to a long ex
 ```@example ao
 psf_open = similar_batch(bufs)
 psf_closed = similar_batch(bufs)
+psf_dl = similar_batch(bufs)
 compute_psf!(psf_open, bufs, plan, phases[:, :, 2:257])
 compute_psf!(psf_closed, bufs, plan, phases_corr)
+compute_psf!(psf_dl, bufs, plan, zero(phases_corr))
 long_open = dropdims(sum(psf_open, dims=3), dims=3)
 long_closed = dropdims(sum(psf_closed, dims=3), dims=3)
+long_dl = dropdims(sum(psf_dl, dims=3), dims=3)
 M = maximum(long_closed)
 
 fig = Figure(size=(900, 400))
-heatmap(fig[1, 1], long_open[33:96, 33:96] / M; colormap=:jet, colorrange=(0, 1),
-    axis=(; aspect=DataAspect(), title="Long exposure, no correction"))
-heatmap(fig[1, 2], long_closed[33:96, 33:96] / M; colormap=:jet, colorrange=(0, 1),
-    axis=(; aspect=DataAspect(), title="Long exposure, corrected"))
+titles = ("Long exposure, no correction", "Long exposure, corrected")
+for (i, (psf, t)) in enumerate(zip((long_open, long_closed), titles))
+    S = maximum(psf) / maximum(long_dl)
+    ax, _ = heatmap(fig[1, i], psf[33:96, 33:96] / M; colormap=:jet, colorrange=(0, 1),
+        axis=(; aspect=DataAspect(), title=t))
+    text!(ax, 0.05, 0.95; text="Strehl ratio ≈ $(round(S, sigdigits=2))",
+        space=:relative, align=(:left, :top), color=:white)
+end
 Colorbar(fig[1, 3]; colormap=:jet, colorrange=(0, 1))
 colsize!.(Ref(fig.layout), 1:2, Ref(Aspect(1, 1.0)))
 hidedecorations!.(filter(x -> x isa Axis, fig.content))
 fig
 ```
 
-We can clearly see that the correction noticeably improves the Strehl ratio.
+The Strehl ratio is the peak intensity of the PSF divided by the peak intensity of the
+diffraction-limited PSF, which is computed here from zero phases. The Strehl ratio is a good measure of the quality of an optical system, and we
+can clearly see that the correction noticeably improves it.
 
 !!! note
     This is not a real feedback loop: the DM shapes are estimated from the uncorrected phases

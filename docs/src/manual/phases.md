@@ -157,7 +157,7 @@ aperture at every requested offset, and reads out one frame per offset with [`re
 bilinearly interpolating at non-integer offsets. The offsets are in the units of `d` / `grid_step`,
 e.g. `[(k * v / f, 0m) for k in 0:n-1]` for a wind speed `v` and a frame rate `f`. The frames
 within one [`samplephases!`](@ref) call are correlated, and every call draws a new, independent
-plate. The [low-level pipeline example](@ref "Low-level pipeline") uses it to model adaptive
+plate. The [low-level pipeline example](@ref "Low-level pipeline example: Adaptive Optics") uses it to model adaptive
 optics.
 
 To enable frozen flow, set the wind velocity in the [`SingleLayer`](@ref) and the frame time in the [`Exposure`](@ref) constructor. Frames are then correlated within each batch of the simulation, so
