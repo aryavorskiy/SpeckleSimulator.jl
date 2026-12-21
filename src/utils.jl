@@ -82,3 +82,21 @@ diameter(A) = diameter(size(A)[1:2])
 adjust_plate_size(A, sz::Tuple) = ndims(A) == 2 ? similar(A, sz) : similar(A, (sz..., size(A, 3)))
 
 const Maybe{T} = Union{T,Nothing}
+
+_to_2d(::Nothing) = nothing
+_to_2d(tup::NTuple{2}) = tup
+_to_2d(v::Number) = (v, zero(v))
+_to_2d((vx, vy)::Tuple{<:Any,<:Any}) = if iszero(vx)
+    (zero(vy), vy)
+elseif iszero(vy)
+    (vx, zero(vx))
+else
+    promote(vx, vy)
+end
+
+import Unitful: 𝐋
+import UnitfulAstro: arcsecond, mas
+
+@dimension 𝐏𝐱 "𝐏𝐱" Pixel
+@refunit px "px" Pixel 𝐏𝐱 false
+@derived_dimension PixelsPerLength 𝐏𝐱 / 𝐋

@@ -7,27 +7,42 @@ import Adapt: adapt, adapt_storage, adapt_structure
 Representation of a spectral filter used by the imaging pipeline.
 
 ---
-    FilterSpec(wavelengths[, intensities])
+    FilterSpec(wavelengths[, intensities][; shear])
 
 # Arguments
 - `wavelengths`: vector of sampled wavelengths within the filter bandpass. Should be a Unitful
   length; plain numbers are assumed to be nanometers.
 - `intensities`: vector of relative intensities at each sampled wavelength. If not provided,
   equal weights are assumed.
+
+# Keyword Arguments
+- `shear`: chromatic image shift `(sx, sy)` per unit wavelength (a single number shifts along x),
+  e.g. `100mas/nm` or `(0.02px/nm, 0.02px/nm)`. The image at ``λ`` moves by `shear .* (λ - λc)`,
+  `λc` being the intensity-weighted mean wavelength. Angles (plain numbers are radians) need a
+  length `grid_step` in [`ImagingSpec`](@ref); `px` are image pixels. A shear without a length
+  unit is per nanometer. No shift by default.
 """
-struct FilterSpec{T1,T2}
+struct FilterSpec{T1,T2,T3}
     wavelengths::Vector{T1}
     intensities::Vector{T2}
-    FilterSpec{T1,T2}(wavelengths, intensities) where {T1,T2} = new{T1,T2}(wavelengths, intensities)
+    shear::NTuple{2,T3}
+    FilterSpec{T1,T2,T3}(wavelengths, intensities, shear) where {T1,T2,T3} =
+        new{T1,T2,T3}(wavelengths, intensities, shear)
 end
-function FilterSpec(wavelengths::AbstractVector, intensities::AbstractVector=ones(Int, length(wavelengths)))
-    wl = _as_wavelength.(wavelengths)
-    return FilterSpec{eltype(wl),eltype(intensities)}(wl, intensities)
+function FilterSpec(wavelengths::AbstractVector, intensities::AbstractVector=ones(Int, length(wavelengths));
+        shear=0px/nm)
+    wl = _as_nm.(wavelengths)
+    sh = _as_shear(_to_2d(shear))
+    return FilterSpec{eltype(wl),eltype(intensities),eltype(sh)}(wl, intensities, sh)
 end
+_as_shear(shear::NTuple{2,Union{Unitful.Wavenumber,PixelsPerLength}}) = shear
+_as_shear(shear::NTuple{2,Union{Real,DimensionlessQuantity,Pixel}}) = shear ./ nm
+_as_shear(shear::Tuple{<:Any,<:Any}) = throw(ArgumentError(
+    lazy"`shear` must be an angle or pixel shift per wavelength (no length unit for unitless wavelengths), got $shear"))
 nwavel(fs::FilterSpec) = length(fs.wavelengths)
 
 """
-    FilterSpec(base_wavelength; [bandwidth=0, tcenter=1, tedge=1, npts=7])
+    FilterSpec([base_wavelength][; bandwidth=0, tcenter=1, tedge=1, npts=7, shear])
 
 # Arguments
 - `base_wavelength`: central wavelength for the filter. Should be a Unitful length; a plain
@@ -38,14 +53,17 @@ nwavel(fs::FilterSpec) = length(fs.wavelengths)
 - `tcenter`: relative intensity at the center wavelength (default 1).
 - `tedge`: relative intensity at the edges of the bandpass (default 1).
 - `npts`: number of sample points across the bandpass (default 7).
+- `shear`: chromatic shift of the image per unit wavelength, see above.
 """
-function FilterSpec(base_wavelength::Number=DEFAULT_WAVELEN; bandwidth=0, tcenter=1, tedge=1, npts=7)
-    base = _as_wavelength(base_wavelength)
-    iszero(bandwidth) && return FilterSpec([base], [tcenter])
-    bw_units = _as_wavelength(bandwidth)
+function FilterSpec(base_wavelength::Number=DEFAULT_WAVELEN; bandwidth=0, tcenter=1, tedge=1, npts=7,
+        shear=0px/nm)
+    base = _as_nm(base_wavelength)
+    sh = _as_shear(_to_2d(shear))
+    iszero(bandwidth) && return FilterSpec([base], [tcenter]; shear=sh)
+    bw_units = _as_nm(bandwidth)
     wavelengths = range(base - bw_units / 2, base + bw_units / 2, length=npts)
     intensities = range(-pi/2, pi/2, length=npts) .|> x -> cos(x) * (tcenter - tedge) + tedge
-    return FilterSpec(wavelengths, intensities)
+    return FilterSpec(wavelengths, intensities; shear=sh)
 end
 
 """
@@ -261,7 +279,8 @@ Create an imaging system specification.
   Defaults to `ReadoutSpec(Inf)` (continuous flux, no noise).
 
 # Keyword Arguments
-- `filter`: `FilterSpec` describing sampled wavelengths and their relative intensities.
+- `filter`: `FilterSpec` describing sampled wavelengths, their relative intensities and the
+  chromatic shear.
   Defaults to a monochromatic filter at 550 nm.
 - `exposure`: a number (the exposure time) or an [`Exposure`](@ref) instance describing the exposure
   time, the number of steps for long exposures and the frame time. Defaults to zero exposure time
@@ -281,7 +300,8 @@ function ImagingSpec(aperture::AbstractMatrix{T}, d::Maybe{Number}, readout_spec
     grid_step_final = _resolve_grid_step(d, grid_step, aperture)
     rs = convert_numtype(T, readout_spec)
     ex = exposure isa Number ? Exposure(exposure) : exposure
-    ft = FilterSpec(convert_numtype(T, filter.wavelengths), convert_numtype(T, filter.intensities))
+    ft = FilterSpec(convert_numtype(T, filter.wavelengths), convert_numtype(T, filter.intensities);
+        filter.shear)
     return ImagingSpec(aperture, grid_step_final, rs, ft, ex, img_size)
 end
 ImagingSpec(aperture::AbstractMatrix, readout_spec::ReadoutSpec; kw...) =
@@ -327,14 +347,31 @@ function phase_offsets(wind_px::NTuple{2,<:Number}, dt::Maybe{Number}, n::Int, r
 end
 exposure_offsets(atm::AtmosphereSpec, img_spec::ImagingSpec) = phase_offsets(atm.wind_velocity ./ img_spec.grid_step,
     img_spec.exposure.exptime, img_spec.exposure.nsteps, img_spec.exposure.round_offsets)
+function chromatic_offsets(filter::FilterSpec, base_wavelength, img_spec)
+    λc = sum(filter.intensities .* filter.wavelengths) / sum(filter.intensities)
+    grid_step = img_spec.grid_step
+    return map(filter.wavelengths) do λ
+        map(filter.shear, img_spec.img_size) do shear, n
+            if shear isa PixelsPerLength
+                NoUnits(shear * (λ - λc) / px)
+            elseif grid_step isa Unitful.Length
+                NoUnits(shear * (λ - λc) * n * grid_step / base_wavelength)
+            else
+                throw(ArgumentError(
+                    lazy"An angular `shear` requires `grid_step` in length units, got $grid_step; use `px` instead"))
+            end
+        end
+    end
+end
 function ImagingPlan(atm_spec::AtmosphereSpec, img_spec::ImagingSpec)
     offsets = exposure_offsets(atm_spec, img_spec)
     NT = eltype(img_spec.aperture)
     filter = img_spec.filter_spec
     factors = NoUnits.(filter.wavelengths ./ atm_spec.base_wavelength)
+    shifts = chromatic_offsets(filter, atm_spec.base_wavelength, img_spec)
     channels = map(eachindex(factors)) do w
         FilterChannel(img_spec.aperture, convert(NT, factors[w]),
-            convert(NT, filter.intensities[w]), img_spec.img_size)
+            convert(NT, filter.intensities[w]), img_spec.img_size, convert.(NT, shifts[w]))
     end
     return ImagingPlan(img_spec, atm_spec.base_wavelength, offsets, channels,
         psf_norm(img_spec) * length(offsets))
@@ -346,10 +383,11 @@ plate_size(plan::ImagingPlan) = plate_size(plan.spec)
 
 """
     FilterChannel(interpolator, phs_factor, weight)
-    FilterChannel(aperture, lambda_rel, inten[, imgsize])
+    FilterChannel(aperture, lambda_rel, inten[, imgsize, offset])
 
 One sampled wavelength of the filter bandpass, bundling the three quantities derived from it:
-the plate-scale `interpolator` (a `BilinearInterpolator` built by `BilinearScale`), the phase scaling
+the plate-scale `interpolator` (a `BilinearInterpolator` built by `BilinearScale`, which also shifts
+the image by `offset` pixels), the phase scaling
 `phs_factor` (``λ_{base} / λ_w``) and the intensity `weight`. They are carried together because
 all three come from the same wavelength -- keeping them apart meant recomputing the weight in the
 innermost loop.
@@ -361,8 +399,8 @@ struct FilterChannel{IT<:BilinearInterpolator, T}
 end
 adapt_structure(to, ch::FilterChannel) =
     FilterChannel(adapt(to, ch.interpolator), ch.phs_factor, ch.weight)
-FilterChannel(aperture::AbstractArray, lambda_rel, inten=1, imgsize = size(aperture)[1:2]) =
-    FilterChannel(BilinearScale(aperture, lambda_rel, imgsize), 1 / lambda_rel, inten / lambda_rel^2)
+FilterChannel(aperture::AbstractArray, lambda_rel, inten=1, imgsize=size(aperture)[1:2], offset=(0, 0)) =
+    FilterChannel(BilinearScale(aperture, lambda_rel, imgsize, offset), 1 / lambda_rel, inten / lambda_rel^2)
 
 """
     OpticalBuffers(plan::ImagingPlan[; batch, nthreads])

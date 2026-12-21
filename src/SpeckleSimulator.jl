@@ -8,7 +8,7 @@ import Unitful: ms, ns, s, μs
 export ms, ns, s, μs
 
 include("utils.jl")
-export similar_batch
+export arcsecond, mas, px, similar_batch
 @static if VERSION >= v"1.11"
     eval(Expr(:public, :get_num_threads, :set_num_threads))
 end
@@ -40,6 +40,7 @@ function speckle_viewer end
 export speckle_viewer
 
 function __init__()
+    Unitful.register(SpeckleSimulator)
     set_num_threads(nothing)
 end
 

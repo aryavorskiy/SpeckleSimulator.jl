@@ -5,10 +5,10 @@ const DEFAULT_WAVELEN = 550nm
 abstract type AtmosphereSpec{T} end
 abstract type AtmosphereSampler end
 
-_as_wavelength(x::Unitful.Length) = x
-_as_wavelength(x::Unitful.Quantity) =
+_as_nm(x::Unitful.Length) = x
+_as_nm(x::Unitful.Quantity) =
     throw(ArgumentError("Wavelengths must be length quantities, got $(typeof(x))."))
-_as_wavelength(x::Number) = x * nm
+_as_nm(x::Number) = x * nm
 numtype(x) = typeof(ustrip(x))
 convert_numtype(::Type{T}, x) where T = convert.(T, ustrip.(x)) .* unit(eltype(x))
 
@@ -130,16 +130,6 @@ elseif error
     throw(ArgumentError("Physical aperture diameter `d` or `grid_step` must be defined"))
 end
 
-to_wind_vel(tup::NTuple{2}) = tup
-to_wind_vel(v::Number) = (v, zero(v))
-to_wind_vel((vx, vy)::Tuple{<:Any,<:Any}) = if iszero(vx)
-    (zero(vy), vy)
-elseif iszero(vy)
-    (vx, zero(vx))
-else
-    promote(vx, vy)
-end
-
 """
     SingleLayer([T, ]r0[; base_wavelength, wind_velocity, harding])
 
@@ -168,8 +158,8 @@ struct SingleLayer{T<:Number,T2<:Number,T3<:Number,KT} <: AtmosphereSpec{T}
     harding_kw::KT
 end
 function SingleLayer(r0::Number; base_wavelength=DEFAULT_WAVELEN, wind_velocity=(0, 0), harding=(;))
-    wl = _as_wavelength(base_wavelength)
-    SingleLayer(float(r0), convert_numtype(numtype(float(r0)), wl), to_wind_vel(wind_velocity), harding)
+    wl = _as_nm(base_wavelength)
+    SingleLayer(float(r0), convert_numtype(numtype(float(r0)), wl), _to_2d(wind_velocity), harding)
 end
 SingleLayer(::Type{T}, r0::Number; kw...) where T = SingleLayer(convert_numtype(T, r0); kw...)
 
@@ -210,9 +200,9 @@ function SavedPhases(dataset, d::Maybe{Number}=nothing;
         wind_velocity=(0, 0), base_wavelength=DEFAULT_WAVELEN,
         grid_step=nothing)
     T = eltype(dataset)
-    base_wl = _as_wavelength(base_wavelength)
+    base_wl = _as_nm(base_wavelength)
     grid_step_final = _resolve_grid_step(d, grid_step, dataset, false)
-    return SavedPhases{T}(dataset, to_wind_vel(wind_velocity), base_wl, grid_step_final)
+    return SavedPhases{T}(dataset, _to_2d(wind_velocity), base_wl, grid_step_final)
 end
 
 """

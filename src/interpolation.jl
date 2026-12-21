@@ -9,17 +9,18 @@ struct BilinearInterpolator{IT,VT}
     ty::VT
     can_copy::Bool
 end
-function BilinearScale(to::AbstractArray, scale::Real, sz=(size(to, 1), size(to, 2)))
+function BilinearScale(to::AbstractArray, scale::Real, sz=(size(to, 1), size(to, 2)),
+        offset::NTuple{2,Real}=(0, 0))
     nx, ny = sz
-    sx = range(-nx ÷ 2 / scale + nx ÷ 2 + 1, step=1/scale, length=nx)
-    sy = range(-ny ÷ 2 / scale + ny ÷ 2 + 1, step=1/scale, length=ny)
+    sx = range((-nx ÷ 2 - offset[1]) / scale + nx ÷ 2 + 1, step=1/scale, length=nx)
+    sy = range((-ny ÷ 2 - offset[2]) / scale + ny ÷ 2 + 1, step=1/scale, length=ny)
     ix = copy!(similar(to, Int, nx), clamp.(floor.(Int, sx), 1, nx))
     iy = copy!(similar(to, Int, ny), clamp.(floor.(Int, sy), 1, ny))
     ixp1 = copy!(similar(to, Int, nx), clamp.(ceil.(Int, sx), 1, nx))
     iyp1 = copy!(similar(to, Int, ny), clamp.(ceil.(Int, sy), 1, ny))
     tx = real(oftype(vec(to), sx) .- ix)
     ty = real(oftype(vec(to), sy) .- iy)
-    return BilinearInterpolator(ix, iy, ixp1, iyp1, tx, ty, scale≈1)
+    return BilinearInterpolator(ix, iy, ixp1, iyp1, tx, ty, scale ≈ 1 && all(isinteger, offset))
 end
 function BilinearShift(to::AbstractArray, offset::NTuple{2,<:Real}, sz=size(to)[1:2])
     nx, ny = sz
