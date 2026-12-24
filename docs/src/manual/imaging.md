@@ -79,6 +79,34 @@ fig
     The sampled-bandpass model is most appropriate for narrow bands where the telescope pupil does
     not vary significantly with wavelength.
 
+### Chromatic shear
+
+The `shear` keyword of [`FilterSpec`](@ref) shifts the image linearly with wavelength, e.g. to model
+atmospheric dispersion or the residual of a dispersion corrector. The image at ``\lambda`` is
+moved by ``s\,(\lambda - \lambda_c)``, where ``\lambda_c`` is the intensity-weighted mean
+wavelength of the filter, so the centroid of the broadband image stays in place.
+
+The shear is a `(sx, sy)` tuple per unit wavelength; a single number shifts along x. It may be an
+angle per wavelength (`mas/nm`, `arcsecond/nm`; plain numbers are radians), which requires
+`grid_step` of the [`ImagingSpec`](@ref) in length units, or image pixels per wavelength (`px/nm`),
+which works with any `grid_step`. A shear without a length unit is taken per nanometer, like
+plain wavelengths.
+
+```@example optics
+# one image pixel is 550nm / 4m ≈ 28 mas
+shears = [0px/nm, 1mas/nm, (0.03px/nm, 0.03px/nm)]
+titles = ["No shear", "1 mas/nm along x", "0.03 px/nm diagonal"]
+
+fig = Figure(size=(900, 300))
+for (i, (sh, t)) in enumerate(zip(shears, titles))
+    img_spec = ImagingSpec(aperture, 2m; filter=FilterSpec(550nm; bandwidth=200nm, npts=15, shear=sh))
+    img = simulate_images(SavedPhases(phases), img_spec; n=1).images[33:96, 33:96, 1]
+    ax, _ = heatmap(fig[1, i], img; colormap=:jet, axis=(; aspect=DataAspect(), title=t))
+    hidedecorations!(ax)
+end
+fig
+```
+
 ## Exposure
 
 A long exposure averages `nsteps` short-exposure PSFs while the phase screen moves with the wind

@@ -8,7 +8,7 @@ SpeckleSimulator = "b10e1436-1925-4c36-93d0-25dc9f56f811"
 Statistics = "10745b16-79ce-11e8-11f9-7d13ad32a3b2"
 
 [sources]
-SpeckleSimulator = {path = "/Users/aleksani/Documents/Julia Projects/SpeckleSimulator"}
+SpeckleSimulator = {path = ".."}
 
 [compat]
 Documenter = "1"
