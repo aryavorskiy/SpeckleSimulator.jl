@@ -82,5 +82,6 @@ speckle_viewer()
 - [Examples](@ref) — runnable examples of common workflows.
 - [Simulation basics](@ref) — the high-level API: specs, [`simulate_phases`](@ref) and [`simulate_images`](@ref).
 - [Phase screens](@ref) and [Optics and detection](@ref) — the physical models and the low-level building blocks.
+- [Adaptive optics](@ref) and [Coronagraphy](@ref) — custom optical systems built from the low-level pipeline.
 - [Performance and GPUs](@ref) — threading, batching, precision and GPU execution.
 - [API Reference](@ref) — constructors and keyword arguments.
