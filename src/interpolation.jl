@@ -36,23 +36,24 @@ adapt_structure(to, interp::BilinearInterpolator) = BilinearInterpolator(
     adapt(to, interp.ix), adapt(to, interp.iy), adapt(to, interp.ixp1), adapt(to, interp.iyp1),
     adapt(to, interp.tx), adapt(to, interp.ty), interp.can_copy)
 
-@inline _copy_kernel!(to, from, ix, iy, α, β, g, h) = @views @inbounds @. to = α * g(h(from[ix, iy, :])) + β * to
-@inline _interp_kernel!(to, from, ix, iy, ixp1, iyp1, tx, ty, α, β, g, h) = @views @inbounds @. to = α * g(
+@inline _copy_kernel!(to, from, ix, iy, α, β, g, h, u) = @views @inbounds @. to = u(α * g(h(from[ix, iy, :])), β * to)
+@inline _interp_kernel!(to, from, ix, iy, ixp1, iyp1, tx, ty, α, β, g, h, u) = @views @inbounds @. to = u(α * g(
     (1 - tx) * (1 - ty) * h(from[ix, iy, :]) +
     tx * (1 - ty) * h(from[ixp1, iy, :]) +
     (1 - tx) * ty * h(from[ix, iyp1, :]) +
-    tx * ty * h(from[ixp1, iyp1, :])) + β * to
+    tx * ty * h(from[ixp1, iyp1, :])), β * to)
 
 # Bilinear interpolation of `from` onto `to` with the precomputed `interp` indices and weights:
-# `to = α * g(interpolate(h(from))) + β * to`. `α`, `β` are scalars or arrays of the size of `to`;
-# `h` is applied to the samples before interpolation, `g` after.
+# `to = u(α * g(interpolate(h(from))), β * to)`, with `u = +` by default (`u = *` multiplies into `to`).
+# `α`, `β` are scalars or arrays of the size of `to`; `h` is applied to the samples before
+# interpolation, `g` after.
 function bilinear_interpolate!(to::AbstractArray, from::AbstractArray, interp::BilinearInterpolator,
-        α=true, β=false, g::G=identity, h::H=identity) where {G, H}
+        α=true, β=false, g::G=identity, h::H=identity, u::U=+) where {G, H, U}
     if interp.can_copy
-        _copy_kernel!(to, from, interp.ix, interp.iy, α, β, g, h)
+        _copy_kernel!(to, from, interp.ix, interp.iy, α, β, g, h, u)
     else
         _interp_kernel!(to, from, interp.ix, interp.iy, interp.ixp1, interp.iyp1,
-            interp.tx, transpose(interp.ty), α, β, g, h)
+            interp.tx, transpose(interp.ty), α, β, g, h, u)
     end
     return to
 end

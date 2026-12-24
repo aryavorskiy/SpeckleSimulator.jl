@@ -497,16 +497,26 @@ focal_to_pupil!(buf::OpticalBuffers, center::Bool=true) = maybethreads(buf) do b
     _fft_pass!(bufview.pupil_buffer, inv(only(bufview.fftplans)), bufview.focal_buffer, center)
 end
 
+function _zero_outside!(A::AbstractArray, rx, ry)
+    @views begin
+        fill!(A[begin:first(rx) - 1, :, :], 0)
+        fill!(A[last(rx) + 1:end, :, :], 0)
+        fill!(A[rx, begin:first(ry) - 1, :], 0)
+        fill!(A[rx, last(ry) + 1:end, :], 0)
+    end
+    return A
+end
+
 """
-    write_wavefront!(pupil, phases[, offset;][ aperture, phs_factor])
-    write_wavefront!(bufs::OpticalBuffers, phases[, offsets; aperture, phs_factor])
+    write_wavefront!(pupil, phases[, offset;][ aperture, phs_factor, overwrite])
+    write_wavefront!(bufs::OpticalBuffers, phases[, offsets; aperture, phs_factor, overwrite])
 
 Write the complex pupil field `aperture * exp(im * phase * phs_factor)` into `pupil`, zero-padded to
 the image grid and sampled at the wind `offset`.
 
 # Arguments
 - `pupil`: complex output array of size `(nx, ny, batch)`, the pupil plane padded to the image grid.
-  Overwritten with the pupil field.
+  Overwritten with the pupil field, or multiplied by it if `overwrite = false`.
 - `phases`: real array of phase screens in radians, of size `(px, py, batch)`. The batch size must
   match `pupil`. The screens must be large enough to cover the aperture shifted by `offsets`.
 - `offset`: wind shift in pixels. A `(ox, oy)` tuple, applied to the whole batch (default `(0, 0)`).
@@ -514,21 +524,36 @@ the image grid and sampled at the wind `offset`.
 # Keyword Arguments
 - `aperture`: aperture mask multiplying the pupil field. If not provided, the whole `phases` grid is used.
 - `phs_factor`: factor multiplying the phases (default `true`, i.e. no scaling).
+- `overwrite`: if `false`, multiply the field already in `pupil` instead of overwriting it
+  (default `true`). Outside the aperture the field is zero either way.
 
 The `OpticalBuffers` method writes into `bufs.pupil_buffer`, processing chunks of the batch in parallel.
 """
 function write_wavefront!(pupil::AbstractArray, phases::AbstractArray, offset::Tuple=(0, 0);
-        aperture::Maybe{AbstractMatrix}=nothing, phs_factor=true)
+        aperture::Maybe{AbstractMatrix}=nothing, phs_factor=true, overwrite::Bool=true)
     if aperture === nothing
-        bilinear_interpolate!(pupil, phases, BilinearShift(pupil, offset), true, false,
-            cis, Base.Fix2(*, phs_factor))
+        interp = BilinearShift(pupil, offset)
+        g, h = cis, Base.Fix2(*, phs_factor)
+        if overwrite
+            bilinear_interpolate!(pupil, phases, interp, true, false, g, h)
+        else
+            bilinear_interpolate!(pupil, phases, interp, true, true, g, h, *)
+        end
     else
         M, N = size(aperture)
         Cx, Cy = size(pupil) .÷ 2
-        fill!(pupil, 0)
-        ap_slice = @view pupil[Cx - M ÷ 2 + 1:Cx - M ÷ 2 + M, Cy - N ÷ 2 + 1:Cy - N ÷ 2 + N, :]
-        bilinear_interpolate!(ap_slice, phases, BilinearShift(ap_slice, offset), aperture, false,
-            cis ∘ Base.Fix2(*, phs_factor), identity)
+        rx = range(Cx - M ÷ 2 + 1, length=M)
+        ry = range(Cy - N ÷ 2 + 1, length=N)
+        ap_slice = @view pupil[rx, ry, :]
+        interp = BilinearShift(ap_slice, offset)
+        g = cis ∘ Base.Fix2(*, phs_factor)
+        if overwrite
+            fill!(pupil, 0)
+            bilinear_interpolate!(ap_slice, phases, interp, aperture, false, g, identity)
+        else
+            _zero_outside!(pupil, rx, ry)
+            bilinear_interpolate!(ap_slice, phases, interp, aperture, true, g, identity, *)
+        end
     end
     return pupil
 end
