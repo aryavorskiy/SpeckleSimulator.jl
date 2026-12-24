@@ -39,7 +39,7 @@ src/
                   #   harding_interpolate(!), InterpolatedPhases
   imaging.jl      # Optical pipeline: FilterSpec, ReadoutSpec, Exposure, true-sky models, ImagingSpec,
                   #   CircularAperture, phase_offsets / exposure_offsets, ImagingPlan, OpticalBuffers,
-                  #   forward_pass! / backward_pass!, write_wavefront!, wavefront_to_psf!, compute_psf!,
+                  #   pupil_to_focal! / focal_to_pupil!, write_wavefront!, wavefront_to_psf!, compute_psf!,
                   #   apply_truesky!, readout!
   simulation.jl   # _phase_sampler, SimulationBuffers, simulation_run!!, simulation_run, public API:
                   #   simulate_phases, simulate_images

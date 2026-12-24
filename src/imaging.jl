@@ -471,10 +471,29 @@ _fft_pass!(to, plan, from, center::Bool=true) = if center
 else
     mul!(to, plan, from)
 end
-forward_pass!(buf::OpticalBuffers, center::Bool=true) = maybethreads(buf) do bufview, _
+"""
+    pupil_to_focal!(bufs::OpticalBuffers[, center=true])
+
+Propagate the pupil field in `bufs.pupil_buffer` to the focal plane: write its unnormalized 2D Fourier
+transform into `bufs.focal_buffer`. The batch is processed in parallel chunks, see [`OpticalBuffers`](@ref).
+
+With `center = true` the optical axis is at pixel `size .÷ 2 .+ 1` of both planes, which is done by
+performing an `fftshift` before and after the Fourier transform; note that it overwrites the field in the pupil plane.
+
+See also [`focal_to_pupil!`](@ref).
+"""
+pupil_to_focal!(buf::OpticalBuffers, center::Bool=true) = maybethreads(buf) do bufview, _
     _fft_pass!(bufview.focal_buffer, only(bufview.fftplans), bufview.pupil_buffer, center)
 end
-backward_pass!(buf::OpticalBuffers, center::Bool=true) =  maybethreads(buf) do bufview, _
+
+"""
+    focal_to_pupil!(bufs::OpticalBuffers[, center=true])
+
+Inverse of [`pupil_to_focal!`](@ref): write the normalized inverse 2D Fourier transform of
+`bufs.focal_buffer` into `bufs.pupil_buffer`, so that a `pupil_to_focal!` followed by a
+`focal_to_pupil!` with the same `center` restores the pupil field.
+"""
+focal_to_pupil!(buf::OpticalBuffers, center::Bool=true) = maybethreads(buf) do bufview, _
     _fft_pass!(bufview.pupil_buffer, inv(only(bufview.fftplans)), bufview.focal_buffer, center)
 end
 
@@ -525,7 +544,7 @@ rescaled to `scale`: `psf = α * scale_by(intensity, scale) + β * psf`. With th
 `β = false` this overwrites `psf`; pass `β = true` to accumulate.
 """
 wavefront_to_psf!(psf, buf::OpticalBuffers, ch::FilterChannel, α=true, β=false) = maybethreads(buf) do bufview, zs
-    forward_pass!(bufview)
+    pupil_to_focal!(bufview)
     @views bilinear_interpolate!(psf[:, :, zs], bufview.focal_buffer, ch.interpolator, α * ch.weight, β, identity, abs2)
 end
 function wavefront_to_psf!(psf, buf::OpticalBuffers, scale::Real=1, α=true, β=false)
@@ -560,9 +579,9 @@ processed in parallel chunks, so it must have the same batch length as `psf`.
 """
 function apply_truesky!(psf, ts::TrueSkyImage, opt_buffer::OpticalBuffers=OpticalBuffers(psf))
     copyto!(opt_buffer.pupil_buffer, psf)
-    forward_pass!(opt_buffer, false)
+    pupil_to_focal!(opt_buffer, false)
     opt_buffer.focal_buffer .*= ts.true_sky_fft
-    backward_pass!(opt_buffer, false)
+    focal_to_pupil!(opt_buffer, false)
     psf .= real.(opt_buffer.pupil_buffer)
     return psf
 end

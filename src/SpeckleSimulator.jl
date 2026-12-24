@@ -29,8 +29,8 @@ include("imaging.jl")
 export BinarySource, CircularAperture, DoubleSystem, Exposure, FilterSpec,
     ImagingSpec, PointSource, ReadoutSpec, TrueSkyImage
 # Low-level imaging API
-export ImagingPlan, OpticalBuffers, apply_truesky!,
-    compute_psf!, readout!, wavefront_to_psf!, write_wavefront!
+export ImagingPlan, OpticalBuffers, apply_truesky!, compute_psf!, focal_to_pupil!,
+    pupil_to_focal!, readout!, wavefront_to_psf!, write_wavefront!
 include("simulation.jl")
 export simulate_images, simulate_phases
 
