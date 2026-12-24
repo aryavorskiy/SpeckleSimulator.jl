@@ -6,7 +6,7 @@ CurrentModule = SpeckleSimulator
 
 This page describes how phase screens become images: the optical model, the filter and exposure,
 the true-sky models and the detector readout. Each stage is also available as a low-level function;
-the [custom workflows](@ref "Adaptive optics") combine them into models of other optical systems.
+the [custom pipelines](@ref "Adaptive optics") combine them into models of other optical systems.
 
 ## Optical model
 

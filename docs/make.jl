@@ -22,9 +22,9 @@ makedocs(
             "Optics and detection" => "manual/imaging.md",
             "Performance and GPUs" => "manual/performance.md",
         ],
-        "Custom workflows" => [
-            "Adaptive optics" => "workflows/adaptive_optics.md",
-            "Coronagraphy" => "workflows/coronagraph.md",
+        "Custom pipelines" => [
+            "Adaptive optics" => "pipelines/adaptive_optics.md",
+            "Coronagraphy" => "pipelines/coronagraph.md",
         ],
         "API Reference" => "api.md",
     ],

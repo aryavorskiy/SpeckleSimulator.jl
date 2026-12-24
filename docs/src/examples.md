@@ -1,6 +1,6 @@
 # Examples
 
-This page collects runnable examples for common simulation workflows. The examples use small grids
+This page collects runnable examples for common simulation pipelines. The examples use small grids
 and short sequences so they can run quickly in documentation builds; increase `n`, grid size, or
 batch size for production runs.
 
