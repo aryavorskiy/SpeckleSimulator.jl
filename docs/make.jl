@@ -21,6 +21,7 @@ makedocs(
             "Phase screens" => "manual/phases.md",
             "Optics and detection" => "manual/imaging.md",
             "Performance and GPUs" => "manual/performance.md",
+            "Automatic differentiation" => "manual/autodiff.md",
         ],
         "Custom pipelines" => [
             "Adaptive optics" => "pipelines/adaptive_optics.md",

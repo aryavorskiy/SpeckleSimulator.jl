@@ -1,4 +1,4 @@
-using Random, ChunkSplitters, Polyester
+using Random, ChunkSplitters
 import Adapt: adapt_storage
 
 const ArrayBased = Union{Array,SubArray{<:Any,N,<:Array} where N}
@@ -213,7 +213,7 @@ function harding_interpolate!(to::AbstractArray, hi::HardingInterpolator, from::
     if length(hi.work_bufs) == 1
         _harding_ladder!(to, only(hi.work_bufs), r₀_px, from, α, β)
     else
-        Polyester.@batch for i in eachindex(hi.work_bufs)
+        threaded_foreach(length(hi.work_bufs)) do i
             chunk = hi.chunk_ranges[i]
             _harding_ladder!(view(to, :, :, chunk), hi.work_bufs[i], r₀_px,
                 view(from, :, :, chunk), α, β)

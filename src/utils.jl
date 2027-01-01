@@ -4,6 +4,8 @@ else
     using ScopedValues
 end
 
+import ThreadTeams
+
 let DEFAULT_WORKERS = Threads.Atomic{Int}(1), SCOPED_WORKERS = ScopedValue(0)
     global function get_num_threads()
         val = SCOPED_WORKERS[]
@@ -46,6 +48,21 @@ Set the number of workers used to split a batch (see [`get_num_threads`](@ref)).
 
 Public, but not exported to avoid clashing with `BLAS.set_num_threads`, `FFTW.set_num_threads` etc.
 """ set_num_threads
+
+# Call `f(j)` for `j in 1:n` on the ThreadTeams worker pool. A loop started inside another one runs
+# serially. With more chunks than threads the chunks are handed out as threads become free.
+function threaded_foreach(f::F, n::Int) where {F}
+    # The pool gets `f` behind a reference: Enzyme cannot pass a closure that holds both arrays to
+    # differentiate and constant numbers by value to the rule of `run_chunks` (Enzyme.jl#2707).
+    ref = Ref(f)
+    chunk = j -> ref[](j)
+    if n <= ThreadTeams.nworkers()
+        ThreadTeams.run_chunks(chunk, n, ThreadTeams.StaticSchedule())
+    else
+        ThreadTeams.run_chunks(chunk, n, ThreadTeams.GreedySchedule())
+    end
+    return nothing
+end
 
 _device_eigen(::AbstractArray) = false
 device_eigen(adapter) = _device_eigen(adapt(adapter, zeros(Float32, 1, 1)))

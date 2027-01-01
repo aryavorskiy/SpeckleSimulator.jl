@@ -1,4 +1,4 @@
-using ChunkSplitters, FFTW, HDF5, LinearAlgebra, Polyester
+using ChunkSplitters, FFTW, HDF5, LinearAlgebra
 import Adapt: adapt, adapt_storage, adapt_structure
 
 """
@@ -435,11 +435,11 @@ struct OpticalBuffers{MT <: AbstractArray,
 end
 image_size(bufs::OpticalBuffers) = size(bufs.pupil_buffer)[1:2]
 batch_length(bufs::OpticalBuffers) = size(bufs.pupil_buffer, 3)
-function maybethreads(f::Function, bufs::OpticalBuffers)
+function maybethreads(f::F, bufs::OpticalBuffers) where {F<:Function}
     if length(bufs.chunk_ranges) == 1
         f(bufs, :)
     else
-        Polyester.@batch for j in eachindex(bufs.chunk_ranges)
+        threaded_foreach(length(bufs.chunk_ranges)) do j
             zs = bufs.chunk_ranges[j]
             @views f(OpticalBuffers(bufs.pupil_buffer[:, :, zs], bufs.focal_buffer[:, :, zs],
                 (bufs.fftplans[j],), (zs,)), zs)
@@ -464,12 +464,17 @@ OpticalBuffers(plan::ImagingPlan; kw...) =
 plate_size(bufs::OpticalBuffers) = image_size(bufs)
 storage_array(bufs::OpticalBuffers) = bufs.pupil_buffer
 
-_fft_pass!(to, plan, from, center::Bool=true) = if center
-    ifftshift!(to, from, (1, 2))
-    mul!(from, plan, to)
-    fftshift!(to, from, (1, 2))
-else
-    mul!(to, plan, from)
+# `to = fft(from)`, or the inverse transform if `inverse`. With `center`, `from` is overwritten too.
+function _fft_pass!(to, plan, from, center::Bool=true, inverse::Bool=false)
+    p = inverse ? inv(plan) : plan
+    if center
+        ifftshift!(to, from, (1, 2))
+        mul!(from, p, to)
+        fftshift!(to, from, (1, 2))
+    else
+        mul!(to, p, from)
+    end
+    return to
 end
 """
     pupil_to_focal!(bufs::OpticalBuffers[, center=true])
@@ -494,7 +499,7 @@ Inverse of [`pupil_to_focal!`](@ref): write the normalized inverse 2D Fourier tr
 `focal_to_pupil!` with the same `center` restores the pupil field.
 """
 focal_to_pupil!(buf::OpticalBuffers, center::Bool=true) = maybethreads(buf) do bufview, _
-    _fft_pass!(bufview.pupil_buffer, inv(only(bufview.fftplans)), bufview.focal_buffer, center)
+    _fft_pass!(bufview.pupil_buffer, only(bufview.fftplans), bufview.focal_buffer, center, true)
 end
 
 function _zero_outside!(A::AbstractArray, rx, ry)
