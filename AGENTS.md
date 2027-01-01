@@ -45,6 +45,7 @@ src/
                   #   simulate_phases, simulate_images
   precompile.jl   # PrecompileTools workload
 ext/MakieExt.jl  # `speckle_viewer` implementation (Makie extension)
+ext/EnzymeCoreExt.jl # Enzyme rules for the Fourier transform (EnzymeCore extension)
 test/             # Test suite (runtests.jl + per-module files)
 docs/             # Documenter.jl source
 contrib/          # Notebooks and benchmarks (not part of the package)
@@ -124,7 +125,16 @@ The worker count is a global setting in `utils.jl`: `get_num_threads()` (default
 `Threads.nthreads()`). Both are `public` but not exported (names clash with `BLAS`/`FFTW`). It is read when `OpticalBuffers` and `HardingInterpolator` are constructed, and each
 splits its batch into per-worker chunks. `OpticalBuffers` handles the single-chunk case, and buffers
 that are already a per-chunk view, by calling the function directly instead of spawning threads
-(`maybethreads`).
+(`maybethreads`). The chunks run on the ThreadTeams.jl worker pool (`threaded_foreach` in `utils.jl`);
+a loop started inside another one runs serially.
+
+### Differentiation (`ext/EnzymeCoreExt.jl`)
+
+Enzyme differentiates the imaging functions in forward and reverse mode. The extension has the rules
+for `_fft_pass!` (the transform and its adjoint, which Enzyme cannot see into) and declares FFT
+plans inactive. The threaded loops need nothing here: ThreadTeams ships Enzyme rules for
+`run_chunks`. `_fft_pass!` inverts the plan itself (`inverse` flag) so that `inv(plan)` stays inside
+the rule.
 
 `ComputeBackend` and `MultiThreaded` no longer exist. `deviceadapter` is a plain `Adapt` adapter (e.g. `CuArray`;
 default `identity` everywhere). `device_eigen(adapter)` detects
