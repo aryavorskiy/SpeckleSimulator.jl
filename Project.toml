@@ -19,9 +19,11 @@ UnitfulAstro = "6112ee07-acf9-5e0f-b108-d242c714bf9f"
 
 [weakdeps]
 Makie = "ee78f7c6-11fb-53f2-987a-cfe4a2b5a57a"
+Mooncake = "da2b9cff-9c12-43a0-ae48-6db2b0edb7d6"
 
 [extensions]
 MakieExt = "Makie"
+MooncakeExt = "Mooncake"
 
 [compat]
 Adapt = "4"
@@ -30,6 +32,7 @@ FFTW = "1"
 HDF5 = "0.17"
 LinearAlgebra = "1"
 Makie = "0.24"
+Mooncake = "0.5"
 Polyester = "0.7"
 PrecompileTools = "1"
 ProgressLogging = "0.1.6"

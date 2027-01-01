@@ -73,10 +73,11 @@ function simulation_run!!(img_bd::BufferedDataset, phs_bd::BufferedDataset,
     @withprogress name="Simulating images" for j in 1:cld(n, batch)
         samplephases!(sb.phases, sb.phase_buffers)
         if !isnothing(sb.optical_buffers) && !isnothing(sb.img_plan) && !isnothing(sb.psf) && !isnothing(sb.images)
-            @views maybethreads(sb.optical_buffers) do bufview, zs
-                compute_psf!(sb.psf[:, :, zs], bufview, sb.img_plan, sb.phases[:, :, zs])
-                apply_truesky!(sb.psf[:, :, zs], true_sky_adapt, bufview)
-                readout!(sb.images[:, :, zs], sb.psf[:, :, zs], sb.img_plan.spec.readout_spec)
+            plan = sb.img_plan
+            maybethreads(sb.optical_buffers, sb.psf, sb.images, sb.phases) do bufview, psf, images, phases
+                compute_psf!(psf, bufview, plan, phases)
+                apply_truesky!(psf, true_sky_adapt, bufview)
+                readout!(images, psf, plan.spec.readout_spec)
             end
             write_batch!(img_bd, j, sb.images)
         end

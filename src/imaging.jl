@@ -435,14 +435,26 @@ struct OpticalBuffers{MT <: AbstractArray,
 end
 image_size(bufs::OpticalBuffers) = size(bufs.pupil_buffer)[1:2]
 batch_length(bufs::OpticalBuffers) = size(bufs.pupil_buffer, 3)
-function maybethreads(f::Function, bufs::OpticalBuffers)
+# `f(bufview, views...)` for chunk `j` of the batch: `bufview` and `views` hold only its frames.
+function _run_chunk(f::F, bufs::OpticalBuffers, j::Int, batched::Vararg{AbstractArray,N}) where {F,N}
+    zs = bufs.chunk_ranges[j]
+    @views f(OpticalBuffers(bufs.pupil_buffer[:, :, zs], bufs.focal_buffer[:, :, zs],
+        (bufs.fftplans[j],), (zs,)), map(A -> A[:, :, zs], batched)...)
+    return nothing
+end
+# Call `f(bufview, views...)` for every chunk of the batch, in parallel if there are several.
+# `batched` are `(nx, ny, batch)` arrays, split along the batch like the buffers. Everything `f`
+# writes must go through `bufview` or `views`; what it captures is shared by the chunks and must
+# only be read (the Mooncake rule for this function depends on it).
+function maybethreads(f::F, bufs::OpticalBuffers, batched::Vararg{AbstractArray,N}) where {F<:Function,N}
     if length(bufs.chunk_ranges) == 1
-        f(bufs, :)
+        f(bufs, batched...)
     else
+        # Polyester turns arrays used directly in the loop body into `PtrArray`s, which do not
+        # detect aliasing in broadcasts (`apply_truesky!` needs it); inside a closure they stay as is.
+        run_chunk = j -> _run_chunk(f, bufs, j, batched...)
         Polyester.@batch for j in eachindex(bufs.chunk_ranges)
-            zs = bufs.chunk_ranges[j]
-            @views f(OpticalBuffers(bufs.pupil_buffer[:, :, zs], bufs.focal_buffer[:, :, zs],
-                (bufs.fftplans[j],), (zs,)), zs)
+            run_chunk(j)
         end
     end
     return nothing
@@ -464,12 +476,17 @@ OpticalBuffers(plan::ImagingPlan; kw...) =
 plate_size(bufs::OpticalBuffers) = image_size(bufs)
 storage_array(bufs::OpticalBuffers) = bufs.pupil_buffer
 
-_fft_pass!(to, plan, from, center::Bool=true) = if center
-    ifftshift!(to, from, (1, 2))
-    mul!(from, plan, to)
-    fftshift!(to, from, (1, 2))
-else
-    mul!(to, plan, from)
+# `to = fft(from)`, or the inverse transform if `inverse`. With `center`, `from` is overwritten too.
+function _fft_pass!(to, plan, from, center::Bool=true, inverse::Bool=false)
+    p = inverse ? inv(plan) : plan
+    if center
+        ifftshift!(to, from, (1, 2))
+        mul!(from, p, to)
+        fftshift!(to, from, (1, 2))
+    else
+        mul!(to, p, from)
+    end
+    return to
 end
 """
     pupil_to_focal!(bufs::OpticalBuffers[, center=true])
@@ -482,7 +499,7 @@ performing an `fftshift` before and after the Fourier transform; note that it ov
 
 See also [`focal_to_pupil!`](@ref).
 """
-pupil_to_focal!(buf::OpticalBuffers, center::Bool=true) = maybethreads(buf) do bufview, _
+pupil_to_focal!(buf::OpticalBuffers, center::Bool=true) = maybethreads(buf) do bufview
     _fft_pass!(bufview.focal_buffer, only(bufview.fftplans), bufview.pupil_buffer, center)
 end
 
@@ -493,8 +510,8 @@ Inverse of [`pupil_to_focal!`](@ref): write the normalized inverse 2D Fourier tr
 `bufs.focal_buffer` into `bufs.pupil_buffer`, so that a `pupil_to_focal!` followed by a
 `focal_to_pupil!` with the same `center` restores the pupil field.
 """
-focal_to_pupil!(buf::OpticalBuffers, center::Bool=true) = maybethreads(buf) do bufview, _
-    _fft_pass!(bufview.pupil_buffer, inv(only(bufview.fftplans)), bufview.focal_buffer, center)
+focal_to_pupil!(buf::OpticalBuffers, center::Bool=true) = maybethreads(buf) do bufview
+    _fft_pass!(bufview.pupil_buffer, only(bufview.fftplans), bufview.focal_buffer, center, true)
 end
 
 function _zero_outside!(A::AbstractArray, rx, ry)
@@ -557,8 +574,8 @@ function write_wavefront!(pupil::AbstractArray, phases::AbstractArray, offset::T
     end
     return pupil
 end
-write_wavefront!(buf::OpticalBuffers, phases, args...; kw...) = maybethreads(buf) do bufview, zs
-    @views write_wavefront!(bufview.pupil_buffer, phases[:, :, zs], args...; kw...)
+write_wavefront!(buf::OpticalBuffers, phases, args...; kw...) = maybethreads(buf, phases) do bufview, phases
+    write_wavefront!(bufview.pupil_buffer, phases, args...; kw...)
 end
 
 """
@@ -568,9 +585,9 @@ Propagate the pupil field currently in `bufs` to the focal plane and write its i
 rescaled to `scale`: `psf = α * scale_by(intensity, scale) + β * psf`. With the default
 `β = false` this overwrites `psf`; pass `β = true` to accumulate.
 """
-wavefront_to_psf!(psf, buf::OpticalBuffers, ch::FilterChannel, α=true, β=false) = maybethreads(buf) do bufview, zs
+wavefront_to_psf!(psf, buf::OpticalBuffers, ch::FilterChannel, α=true, β=false) = maybethreads(buf, psf) do bufview, psf
     pupil_to_focal!(bufview)
-    @views bilinear_interpolate!(psf[:, :, zs], bufview.focal_buffer, ch.interpolator, α * ch.weight, β, identity, abs2)
+    bilinear_interpolate!(psf, bufview.focal_buffer, ch.interpolator, α * ch.weight, β, identity, abs2)
 end
 function wavefront_to_psf!(psf, buf::OpticalBuffers, scale::Real=1, α=true, β=false)
     fch = FilterChannel(psf, scale, 1)
@@ -585,11 +602,11 @@ Accumulate the point-spread function over every exposure offset and wavelength:
 result can be passed to `apply_truesky!` and `readout!` as is. `phases` is an `(nx, ny, batch)` array
 with the batch length of `bufs`; the batch is processed in parallel chunks, see [`OpticalBuffers`](@ref).
 """
-compute_psf!(psf, bufs::OpticalBuffers, plan::ImagingPlan, phases, α=true, β=false) = maybethreads(bufs) do bufview, zs
+compute_psf!(psf, bufs::OpticalBuffers, plan::ImagingPlan, phases, α=true, β=false) = maybethreads(bufs, psf, phases) do bufview, psf, phases
     firstiter = true
-    @views for offset in plan.offsets, ch in plan.channels
-        write_wavefront!(bufview, phases[:, :, zs], offset; plan.spec.aperture, ch.phs_factor)
-        wavefront_to_psf!(psf[:, :, zs], bufview, ch, α / plan.psf_norm, firstiter ? β : one(β))
+    for offset in plan.offsets, ch in plan.channels
+        write_wavefront!(bufview, phases, offset; plan.spec.aperture, ch.phs_factor)
+        wavefront_to_psf!(psf, bufview, ch, α / plan.psf_norm, firstiter ? β : one(β))
         firstiter = false
     end
     return psf
@@ -621,8 +638,8 @@ function apply_truesky!(psf, ds::BinarySource)
     return psf
 end
 apply_truesky!(psf, ::PointSource) = psf
-apply_truesky!(psf, ts, bufs::OpticalBuffers) = maybethreads(bufs) do _, zs
-    @views apply_truesky!(psf[:, :, zs], ts)
+apply_truesky!(psf, ts, bufs::OpticalBuffers) = maybethreads(bufs, psf) do _, psf
+    apply_truesky!(psf, ts)
 end
 
 """

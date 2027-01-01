@@ -45,6 +45,7 @@ src/
                   #   simulate_phases, simulate_images
   precompile.jl   # PrecompileTools workload
 ext/MakieExt.jl  # `speckle_viewer` implementation (Makie extension)
+ext/MooncakeExt.jl # Reverse-mode AD rules for the `OpticalBuffers` pipeline (Mooncake extension)
 test/             # Test suite (runtests.jl + per-module files)
 docs/             # Documenter.jl source
 contrib/          # Notebooks and benchmarks (not part of the package)
@@ -122,9 +123,18 @@ phases-only variant. The phase plate is padded beyond the aperture to fit the wi
 The worker count is a global setting in `utils.jl`: `get_num_threads()` (default 1),
 `set_num_threads(n)`, `set_num_threads(f, n)` (scoped), and `set_num_threads(nothing)` (half of
 `Threads.nthreads()`). Both are `public` but not exported (names clash with `BLAS`/`FFTW`). It is read when `OpticalBuffers` and `HardingInterpolator` are constructed, and each
-splits its batch into per-worker chunks. `OpticalBuffers` handles the single-chunk case, and buffers
-that are already a per-chunk view, by calling the function directly instead of spawning threads
-(`maybethreads`).
+splits its batch into per-worker chunks. `maybethreads(f, bufs, batched...)` calls
+`f(bufview, views...)` per chunk, where `batched` are the `(nx, ny, batch)` arrays to split along with
+the buffers; with a single chunk (or buffers that are already a per-chunk view) it calls `f` directly
+instead of spawning threads. `f` must write only through `bufview` and `views` -- whatever it
+captures is shared by the chunks and read-only.
+
+### Differentiation (`ext/MooncakeExt.jl`)
+
+Reverse-mode rules for Mooncake. `_fft_pass!` has a hand-written rule (the transform and its adjoint).
+`maybethreads` is a primitive whose rule differentiates `_run_chunk` per chunk, on separate tasks in
+both passes; each chunk gets a private tangent of `f`, summed afterwards, which is why `f` must not
+write to what it captures. FFTW plans are declared to have no tangent.
 
 `ComputeBackend` and `MultiThreaded` no longer exist. `deviceadapter` is a plain `Adapt` adapter (e.g. `CuArray`;
 default `identity` everywhere). `device_eigen(adapter)` detects
